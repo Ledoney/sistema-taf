@@ -99,9 +99,82 @@
     background: #ffffff;
     border: 1px solid #e2e8f0;
     border-radius: 14px;
+    padding: 0;
+    overflow: hidden;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  }
+  .card-encerrada:hover {
+    border-color: #cbd5e1;
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
+  }
+  .card-encerrada-cabecalho {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
     padding: 14px 16px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .card-encerrada-cabecalho:hover {
+    background: #f8fafc;
+  }
+  .card-encerrada-acoes {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .seta-expandir {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #334155;
+    cursor: pointer;
+    transition: background-color 0.25s ease, border-color 0.25s ease;
+  }
+  .seta-expandir:hover {
+    background: #e2e8f0;
+  }
+  .card-encerrada[data-expanded="true"] .seta-expandir svg {
+    transform: rotate(180deg);
+  }
+.seta-expandir svg {
+    transition: transform 0.36s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+.card-encerrada-detalhes {
     display: grid;
-    gap: 10px;
+    grid-template-rows: 0fr;
+    opacity: 0;
+    border-top: 1px solid transparent;
+    contain: layout style;
+    transition:
+      grid-template-rows 0.36s cubic-bezier(0.16, 1, 0.3, 1),
+      opacity 0.22s ease-out,
+      border-color 0.22s ease-out;
+  }
+.card-encerrada[data-expanded="true"] .card-encerrada-detalhes {
+    grid-template-rows: 1fr;
+    opacity: 1;
+    border-top-color: #f1f5f9;
+  }
+  /* Miolo interno obrigatório para o efeito 0fr -> 1fr funcionar sem cortar */
+.card-encerrada-detalhes-inner {
+    overflow: hidden;
+    min-height: 0;
+    display: grid;
+    gap: 12px;
+    padding: 14px 16px 16px;
+  }
+  .card-encerrada[data-expanded="true"] .card-encerrada-detalhes-inner {
+    padding: 14px 16px 16px;
   }
   .bcg-inline {
     display: grid;
@@ -351,7 +424,8 @@
   let atas = [];
   let efetivo = [];
   let lancamentos = [];
-  let comissaoRascunho = []; // { id, postoGraduacao, nome, nomeGuerra, matricula, funcao: 'PRESIDENTE' | 'MEMBRO' }
+  let comissaoRascunho = [];
+  const atasExpandidasIds = new Set();
 
   const RANK_POSTO = {
     'CELPM': 1, 'CEL': 1, 'TCPM': 2, 'TC': 2, 'MAJPM': 3, 'MAJ': 3,
@@ -530,7 +604,25 @@
       </article>`;
   }
 
-  function renderizarAtasEncerradas() {
+  function alternarCardEncerrada(ataId) {
+    if (!ataId) return;
+    if (atasExpandidasIds.has(ataId)) {
+      atasExpandidasIds.delete(ataId);
+    } else {
+      atasExpandidasIds.add(ataId);
+    }
+    const card = document.querySelector(`.card-encerrada[data-ata-id="${CSS.escape(ataId)}"]`);
+    if (card) {
+      const expanded = atasExpandidasIds.has(ataId);
+      card.setAttribute('data-expanded', String(expanded));
+      const cab = card.querySelector('.card-encerrada-cabecalho');
+      const btn = card.querySelector('.seta-expandir');
+      if (cab) cab.setAttribute('aria-expanded', String(expanded));
+      if (btn) btn.setAttribute('aria-expanded', String(expanded));
+    }
+  }
+
+function renderizarAtasEncerradas() {
     const box = document.getElementById('container-atas-encerradas');
     const busca = norm(document.getElementById('filtro-ata-busca')?.value || '');
     const periodoFiltro = document.getElementById('filtro-ata-periodo')?.value || 'ALL';
@@ -559,6 +651,7 @@
 
     box.innerHTML = encerradas.map(a => {
       const stats = contarLancamentosAta(a.id);
+      const isExpanded = atasExpandidasIds.has(a.id);
       const comissaoHtml = (a.comissao || [])
         .map(m => `<div class="comissao-linha"><span>${formatarNomeComGuerraDestaque(m)}</span></div>`)
         .join('');
@@ -568,8 +661,10 @@
         : `<span class="chip amber">Aguardando registro do BCG</span>`;
 
       return `
-        <article class="card-encerrada">
-          <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:8px;">
+        <article class="card-encerrada" data-ata-id="${esc(a.id)}" data-expanded="${isExpanded}">
+          <div class="card-encerrada-cabecalho" role="button" tabindex="0" aria-expanded="${isExpanded}"
+            onclick="alternarCardEncerrada('${esc(a.id)}')"
+            onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();alternarCardEncerrada('${esc(a.id)}');}">
             <div>
               <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                 <span class="selo-encerrada">Ata Encerrada · Somente Leitura</span>
@@ -580,33 +675,45 @@
               </h3>
               <small>Data de fechamento da Ata: <strong>${esc(formatarDataBR(a.dataFechamento))}</strong> · ${stats.total} registro(s)</small>
             </div>
-            <a href="taf.html?ata=${encodeURIComponent(a.id)}&readonly=1" class="btn sm">Consultar Ata (PDF / Excel)</a>
+
+            <div class="card-encerrada-acoes" onclick="event.stopPropagation()">
+              <a href="taf.html?ata=${encodeURIComponent(a.id)}&readonly=1" class="btn sm">Consultar Ata (PDF / Excel)</a>
+              <button type="button" class="seta-expandir" aria-expanded="${isExpanded}" aria-label="Expandir ou recolher detalhes da Ata"
+                title="Expandir ou recolher detalhes" onclick="alternarCardEncerrada('${esc(a.id)}')">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+              </button>
+            </div>
           </div>
 
-          <div class="comissao-box">
-            <div class="fl" style="margin-bottom:4px;">Comissão (Bloqueada)</div>
-            ${comissaoHtml || '<small>Sem membros registrados.</small>'}
-          </div>
+          <div class="card-encerrada-detalhes">
+            <div class="card-encerrada-detalhes-inner">
+              <div class="comissao-box">
+                <div class="fl" style="margin-bottom:4px;">Comissão (Bloqueada)</div>
+                ${comissaoHtml || '<small>Sem membros registrados.</small>'}
+              </div>
 
-          <div class="bcg-inline">
-            <div>
-              <label class="fl" for="bcg-num-${esc(a.id)}">Nº do BCG</label>
-              <input type="text" id="bcg-num-${esc(a.id)}" class="in" style="height:40px;min-height:40px;font-size:14px;"
-                value="${esc(a.bcgNumero || '')}" placeholder="Ex.: 042/2026" />
+              <div class="bcg-inline">
+                <div>
+                  <label class="fl" for="bcg-num-${esc(a.id)}">Nº do BCG</label>
+                  <input type="text" id="bcg-num-${esc(a.id)}" class="in" style="height:40px;min-height:40px;font-size:14px;"
+                    value="${esc(a.bcgNumero || '')}" placeholder="Ex.: 042/2026" />
+                </div>
+                <div>
+                  <label class="fl" for="bcg-data-${esc(a.id)}">Data do BCG</label>
+                  <input type="date" id="bcg-data-${esc(a.id)}" class="in" style="height:40px;min-height:40px;font-size:14px;"
+                    value="${esc(a.bcgData || '')}" />
+                </div>
+                <button type="button" class="btn pri sm" style="height:40px;" onclick="salvarDadosBcg('${esc(a.id)}')">
+                  Salvar BCG
+                </button>
+              </div>
             </div>
-            <div>
-              <label class="fl" for="bcg-data-${esc(a.id)}">Data do BCG</label>
-              <input type="date" id="bcg-data-${esc(a.id)}" class="in" style="height:40px;min-height:40px;font-size:14px;"
-                value="${esc(a.bcgData || '')}" />
-            </div>
-            <button type="button" class="btn pri sm" style="height:40px;" onclick="salvarDadosBcg('${esc(a.id)}')">
-              Salvar BCG
-            </button>
           </div>
         </article>`;
     }).join('');
   }
-
   function renderizarTudo() {
     renderizarAtaAtiva();
     renderizarAtasEncerradas();
