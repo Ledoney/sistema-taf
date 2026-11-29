@@ -2043,21 +2043,6 @@ function getElValueSafe(id, fallback = '') {
   return el ? (el.value ?? fallback) : fallback;
 }
 
-async function loadAtaMetadataFromFirestore() {
-  if (!firebaseConnected || !dbFirestore || !currentAtaId) return;
-  try {
-    const docSnap = await dbFirestore.collection(ATAS_COLLECTION_NAME).doc(currentAtaId).get();
-    if (docSnap.exists) {
-      const data = { id: docSnap.id, ...docSnap.data() };
-      applyAtaDocToFormAndHeader(data);
-      saveAtaMeta();
-      renderAll();
-    }
-  } catch (err) {
-    console.warn('Erro ao carregar dados da Ata no Firestore:', err);
-  }
-}
-
 async function loadEfetivoFromFirestore() {
   if (!firebaseConnected || !dbFirestore) return;
   try {
@@ -2433,6 +2418,22 @@ function updateTopoAtaButton() {
 
 window.addEventListener('scroll', updateTopoAtaButton, { passive: true });
 
+function getInitialViewFromUrl() {
+  try {
+    const params = new URLSearchParams(window.location.search || '');
+    const view = String(params.get('view') || params.get('aba') || '').trim().toLowerCase();
+    if (VIEWS.includes(view)) return view;
+    // Consulta somente leitura (ata encerrada) abre direto na guia Ata
+    if (params.get('readonly') === '1') return 'ata';
+  } catch (e) {}
+  return null;
+}
+
+function applyInitialViewFromUrl() {
+  const view = getInitialViewFromUrl();
+  if (view) switchView(view);
+}
+
 window.addEventListener('DOMContentLoaded', () => {
   currentAtaId = getAtaIdFromUrl();
   updateAtaLockState('ABERTA');
@@ -2453,6 +2454,7 @@ window.addEventListener('DOMContentLoaded', () => {
   onSituacaoTafChange();
   renderAll();
   renderReferenceTable();
+  applyInitialViewFromUrl();
   initFirebaseBackground();
 });
 
