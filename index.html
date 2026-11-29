@@ -1,0 +1,953 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#0f172a" />
+<meta name="mobile-web-app-capable" content="yes" />
+<title>Central de Atas · BPMRv TAF</title>
+<link rel="icon" type="image/png" href="icone.png" />
+<link rel="apple-touch-icon" href="icone.png" />
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700;800&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="style.css" />
+<style>
+  @keyframes pulseGlow {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.45), 0 8px 24px rgba(15, 23, 42, 0.08); }
+    50% { box-shadow: 0 0 0 7px rgba(16, 185, 129, 0), 0 10px 28px rgba(15, 23, 42, 0.12); }
+  }
+  .ata-ativa-card {
+    border: 2px solid #10b981;
+    animation: pulseGlow 2.4s infinite ease-in-out;
+  }
+  .selo-andamento {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    background: #d1fae5;
+    color: #065f46;
+    border: 1px solid #34d399;
+    padding: 4px 11px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
+  .selo-andamento::before {
+    content: "";
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #059669;
+  }
+  .selo-encerrada {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: #e2e8f0;
+    color: #1e293b;
+    border: 1px solid #cbd5e1;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+  .comissao-box {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 12px 14px;
+    font-size: 13px;
+    line-height: 1.55;
+  }
+  .comissao-linha {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 0;
+    border-bottom: 1px dashed #e2e8f0;
+  }
+  .comissao-linha:last-child {
+    border-bottom: 0;
+  }
+  .busca-resultado-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    background: #ffffff;
+  }
+  .busca-resultado-item:hover {
+    background: #f8fafc;
+    border-color: #94a3b8;
+  }
+  .grid-atas-encerradas {
+    display: grid;
+    gap: 12px;
+  }
+  .card-encerrada {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 14px 16px;
+    display: grid;
+    gap: 10px;
+  }
+  .bcg-inline {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 8px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 10px 12px;
+  }
+
+  @media (max-width: 639px) {
+  header.bar {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+  header.bar h1 {
+    font-size: 16px;
+  }
+  header.bar p {
+    font-size: 11px;
+  }
+  main {
+    padding: 12px 10px 32px;
+  }
+  .panel {
+    padding: 14px 12px;
+  }
+  .row2 {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .rc .acts,
+  .card-encerrada .acts {
+    width: 100%;
+  }
+  .rc .acts .btn,
+  .card-encerrada .acts .btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+  .busca-resultado-item {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .busca-resultado-item .acts {
+    justify-content: flex-end;
+  }
+}
+
+  .top-actions {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .btn-top-light {
+    background: #1e293b;
+    color: #f8fafc;
+    border: 1px solid #334155;
+    height: 36px;
+    min-height: 36px;
+    padding: 0 12px;
+    font-size: 12px;
+    border-radius: 9px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 700;
+    text-decoration: none;
+  }
+  .btn-top-light:hover {
+    background: #334155;
+  }
+  .sheet .body {
+    overflow-x: hidden;
+    overflow-y: auto;
+    }
+</style>
+</head>
+<body>
+<header class="bar">
+  <div class="logo">
+    <svg viewBox="0 0 24 24"><path d="M9 12l2 2 4-4m5.6-4A12 12 0 0112 2.9 12 12 0 013.4 6 12 12 0 003 9c0 5.6 3.8 10.3 9 11.6 5.2-1.3 9-6 9-11.6 0-1-.1-2-.4-3z"/></svg>
+  </div>
+  <div>
+    <h1>Central de Atas · TAF</h1>
+    <p id="status-sistema">BATALHÃO DE POLÍCIA MILITAR RODOVIÁRIA - BPMRV</p>
+  </div>
+
+</header>
+
+<div id="toast-container" aria-live="polite"></div>
+
+<main style="padding-bottom: 32px;">
+  <!-- DESTAQUE: ATA EM ANDAMENTO -->
+  <section id="secao-ata-ativa" class="panel">
+    <div class="head" style="margin-bottom:10px;">
+      <div>
+        <h2>Ata em Andamento</h2>
+        <p>Edição ativa habilitada para lançamentos de militares e definição da comissão.</p>
+      </div>
+      </div>
+    <div id="container-ata-ativa">
+      <p class="empty">Carregando status das Atas...</p>
+    </div>
+  </section>
+
+  <!-- HISTÓRICO DE ATAS ENCERRADAS -->
+  <section class="panel">
+    <div class="head">
+      <div>
+        <h2>Atas Encerradas</h2>
+        <p>Somente leitura para dados dos militares e comissão. Libera apenas registro do BCG (nº e data).</p>
+      </div>
+    </div>
+
+    <div class="filters" style="grid-template-columns: 1fr; margin-bottom: 16px;">
+      <div class="row2">
+        <input type="search" id="filtro-ata-busca" class="in" oninput="renderizarAtasEncerradas()"
+          placeholder="Pesquisar por período, ano, membro da comissão ou nº do BCG..." />
+        <select id="filtro-ata-periodo" class="in" onchange="renderizarAtasEncerradas()">
+          <option value="ALL">Todos os períodos</option>
+          <option value="MAIO/JUNHO">MAIO/JUNHO (1º Semestre)</option>
+          <option value="NOVEMBRO/DEZEMBRO">NOVEMBRO/DEZEMBRO (2º Semestre)</option>
+        </select>
+      </div>
+    </div>
+
+    <div id="container-atas-encerradas" class="grid-atas-encerradas">
+      <p class="empty">Nenhuma Ata encerrada encontrada.</p>
+    </div>
+  </section>
+</main>
+
+<!-- MODAL: CRIAR / EDITAR ATA -->
+<div id="modal-ata" class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-ata-titulo" onclick="fecharModalBackdrop(event, 'modal-ata')">
+  <div class="sheet">
+    <header>
+      <div>
+        <h2 id="modal-ata-titulo">Nova Ata do TAF</h2>
+        <p id="modal-ata-sub">Defina o período de aplicação, o ano e os 3 membros da comissão (1 Presidente e 2 Membros).</p>
+      </div>
+      <button type="button" class="x" onclick="fecharModal('modal-ata')" aria-label="Fechar">
+        <svg viewBox="0 0 24 24"><path d="M6 18L18 6M6 6l12 12"/></svg>
+      </button>
+    </header>
+
+    <div class="body">
+      <input type="hidden" id="ata-edit-id" value="" />
+
+      <div class="row2">
+        <div>
+          <label class="fl" for="ata-periodo">Data da aplicação do TAF <i>*</i></label>
+          <select id="ata-periodo" class="in" onchange="atualizarEstadoBotaoSalvarAta()">
+            <option value="">Selecione...</option>
+            <option value="MAIO/JUNHO">MAIO/JUNHO</option>
+            <option value="NOVEMBRO/DEZEMBRO">NOVEMBRO/DEZEMBRO</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="fl" for="ata-ano">Ano <i>*</i></label>
+          <input type="number" id="ata-ano" class="in num" min="2020" max="2099" value="2026" oninput="atualizarEstadoBotaoSalvarAta()" />
+        </div>
+      </div>
+
+      <div class="note">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+          <span class="fl" style="margin:0;">Membros da comissão (1 Presidente + 2 Membros) <i>*</i></span>
+          <span id="contador-comissao" class="chip">0/1 Presidente · 0/2 Membros</span>
+        </div>
+
+        <div style="display:flex;gap:8px;margin-bottom:10px;min-width:0;width:100%;align-items:stretch;">
+        <input type="search" id="busca-efetivo-comissao" class="in"
+            style="flex:1 1 auto;min-width:0;"
+            placeholder="Digite nome de guerra ou matrícula..."
+            onkeydown="if(event.key==='Enter'){event.preventDefault();pesquisarEfetivoComissao();}" />
+<button type="button" id="btn-pesquisar-comissao" class="btn pri" style="flex-shrink:0;white-space:nowrap;" onclick="pesquisarEfetivoComissao()">Pesquisar</button>
+        </div>
+
+        <div id="lista-resultados-efetivo" style="display:grid;gap:6px;max-height:190px;overflow-y:auto;"></div>
+      </div>
+
+      <div>
+        <span class="fl">Integrantes confirmados na comissão</span>
+        <div id="lista-comissao-selecionada" class="comissao-box">
+          <small class="blk" style="text-align:center;">Nenhum integrante adicionado ainda.</small>
+        </div>
+      </div>
+    </div>
+
+    <footer>
+      <button type="button" class="btn" onclick="fecharModal('modal-ata')">Cancelar</button>
+      <button type="button" id="btn-confirmar-ata" class="btn pri" onclick="salvarAta(event)" disabled>Salvar Ata</button>
+    </footer>
+  </div>
+</div>
+
+<!-- MODAL: ENCERRAR ATA -->
+<div id="modal-encerrar-ata" class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-encerrar-titulo" onclick="fecharModalBackdrop(event, 'modal-encerrar-ata')">
+  <div class="sheet">
+    <header>
+      <div>
+        <h2 id="modal-encerrar-titulo">Concluir e Encerrar Ata</h2>
+        <p>Após encerrada, os dados dos militares, período, ano e comissão não poderão mais ser alterados.</p>
+      </div>
+      <button type="button" class="x" onclick="fecharModal('modal-encerrar-ata')" aria-label="Fechar">
+        <svg viewBox="0 0 24 24"><path d="M6 18L18 6M6 6l12 12"/></svg>
+      </button>
+    </header>
+
+    <div class="body">
+      <input type="hidden" id="encerrar-ata-id" value="" />
+      <div id="resumo-encerramento-ata" class="note"></div>
+      <div>
+        <label class="fl" for="data-fechamento-ata">Data de fechamento da Ata <i>*</i></label>
+        <input type="date" id="data-fechamento-ata" class="in" />
+      </div>
+    </div>
+
+    <footer>
+      <button type="button" class="btn" onclick="fecharModal('modal-encerrar-ata')">Cancelar</button>
+      <button type="button" class="btn dsolid" onclick="confirmarEncerramentoAta()">Encerrar Ata Definitivamente</button>
+    </footer>
+  </div>
+</div>
+
+<script>
+  const FIREBASE_CONFIG = {
+    apiKey: "AIzaSyADdSGtfpY21SNo7xjJlXAu9rSLrjeBW2g",
+    authDomain: "taf-bpmrv.firebaseapp.com",
+    projectId: "taf-bpmrv",
+    storageBucket: "taf-bpmrv.firebasestorage.app",
+    messagingSenderId: "720035659679",
+    appId: "1:720035659679:web:78848a1d6c29b8c5f6c7aa"
+  };
+
+  const COLECAO_ATAS = 'taf_bpmrv_atas';
+  const COLECAO_EFETIVO = 'taf_bpmrv_efetivo';
+  const COLECAO_LANCAMENTOS = 'taf_bpmrv_ata_lancamentos';
+  const CACHE_ATAS_KEY = 'taf_bpmrv_atas_cache_v1';
+  const CACHE_EFETIVO_KEY = 'taf_efetivo_cache_v1';
+
+  let db = null;
+  let atas = [];
+  let efetivo = [];
+  let lancamentos = [];
+  let comissaoRascunho = []; // { id, postoGraduacao, nome, nomeGuerra, matricula, funcao: 'PRESIDENTE' | 'MEMBRO' }
+
+  const RANK_POSTO = {
+    'CELPM': 1, 'CEL': 1, 'TCPM': 2, 'TC': 2, 'MAJPM': 3, 'MAJ': 3,
+    'CAPPM': 4, 'CAP': 4, '1TENPM': 5, '1TEN': 5, '2TENPM': 6, '2TEN': 6,
+    'ASPOFPM': 7, 'ASP': 7, 'STPM': 8, 'ST': 8, '1SGTPM': 9, '1SGT': 9,
+    '2SGTPM': 10, '2SGT': 10, '3SGTPM': 11, '3SGT': 11, 'CBPM': 12, 'CB': 12,
+    'SDPM': 13, 'SD': 13, 'ALSDPM': 14, 'ALSD': 14
+  };
+
+  function getPostoRank(posto) {
+    const k = String(posto || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    return RANK_POSTO[k] ?? 999;
+  }
+
+  function norm(str) {
+    return String(str || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  }
+
+  function esc(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  function showToast(msg, tipo = 'success') {
+    const el = document.createElement('div');
+    el.className = `toast ${tipo === 'error' ? 'error' : ''}`;
+    el.textContent = msg;
+    document.getElementById('toast-container').appendChild(el);
+    setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 250); }, 3200);
+  }
+
+  function formatarDataBR(isoStr) {
+    if (!isoStr) return '—';
+    const m = String(isoStr).match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (!m) return isoStr;
+    return `${m[3]}/${m[2]}/${m[1]}`;
+  }
+
+  function formatarNomeComGuerraDestaque(membro) {
+    const posto = esc((membro.postoGraduacao || '').trim().toUpperCase());
+    const nomeCompletoRaw = String(membro.nome || '').trim().toUpperCase();
+    const guerraRaw = String(membro.nomeGuerra || '').trim().toUpperCase();
+    const mat = esc((membro.matricula || '').trim());
+    const funcao = esc((membro.funcao || '').trim().toUpperCase());
+
+    let nomeFormatado = esc(nomeCompletoRaw);
+    if (guerraRaw) {
+      const idx = nomeCompletoRaw.indexOf(guerraRaw);
+      if (idx !== -1) {
+        const antes = esc(nomeCompletoRaw.slice(0, idx));
+        const destaque = `<strong>${esc(guerraRaw)}</strong>`;
+        const depois = esc(nomeCompletoRaw.slice(idx + guerraRaw.length));
+        nomeFormatado = `${antes}${destaque}${depois}`;
+      } else {
+        nomeFormatado = `${nomeFormatado} <strong>(${esc(guerraRaw)})</strong>`;
+      }
+    }
+
+    return `${posto} ${nomeFormatado} - ${mat} – ${funcao}`;
+  }
+
+  function carregarCaches() {
+    try {
+      const rawAtas = localStorage.getItem(CACHE_ATAS_KEY);
+      if (rawAtas) {
+        const p = JSON.parse(rawAtas);
+        if (Array.isArray(p)) atas = p;
+      }
+    } catch (e) {}
+    try {
+      const rawEf = localStorage.getItem(CACHE_EFETIVO_KEY);
+      if (rawEf) {
+        const p = JSON.parse(rawEf);
+        if (Array.isArray(p)) efetivo = p;
+      }
+    } catch (e) {}
+  }
+
+  function salvarCacheAtas() {
+    try {
+      localStorage.setItem(CACHE_ATAS_KEY, JSON.stringify(atas));
+    } catch (e) {}
+  }
+
+  async function initFirebase() {
+    const statusEl = document.getElementById('status-sistema');
+    if (typeof firebase === 'undefined') return;
+    try {
+      const app = firebase.apps.length ? firebase.app() : firebase.initializeApp(FIREBASE_CONFIG);
+      db = app.firestore();
+
+      const [snapAtas, snapEf, snapLanc] = await Promise.all([
+        db.collection(COLECAO_ATAS).get(),
+        db.collection(COLECAO_EFETIVO).get(),
+        db.collection(COLECAO_LANCAMENTOS).get()
+      ]);
+
+      if (!snapAtas.empty) {
+        atas = snapAtas.docs.map(d => ({ id: d.id, ...d.data() }));
+        salvarCacheAtas();
+      }
+      if (!snapEf.empty) {
+        efetivo = snapEf.docs.map(d => ({ id: d.id, ...d.data() }));
+      }
+      if (!snapLanc.empty) {
+        lancamentos = snapLanc.docs.map(d => ({ id: d.id, ...d.data() }));
+      }
+
+      if (statusEl) statusEl.textContent = 'BATALHÃO DE POLÍCIA MILITAR RODOVIÁRIA - BPMRV · Sincronizado';
+      renderizarTudo();
+    } catch (err) {
+      console.warn('Erro ao sincronizar Central de Atas:', err);
+      if (statusEl) statusEl.textContent = 'BATALHÃO DE POLÍCIA MILITAR RODOVIÁRIA - BPMRV · Cache local';
+      renderizarTudo();
+    }
+  }
+
+  function contarLancamentosAta(ataId) {
+    const itens = lancamentos.filter(l => l.ataId === ataId);
+    const avaliados = itens.filter(l => l.situacaoTaf !== 'NAO_AVALIADO' && l.situacaoTaf !== 'AUSENTE').length;
+    const naoAvaliados = itens.filter(l => l.situacaoTaf === 'NAO_AVALIADO').length;
+    const ausentes = itens.filter(l => l.situacaoTaf === 'AUSENTE').length;
+    return { total: itens.length, avaliados, naoAvaliados, ausentes };
+  }
+
+  function renderizarAtaAtiva() {
+    const box = document.getElementById('container-ata-ativa');
+    const ativa = atas.find(a => a.status === 'ATIVA');
+
+    if (!ativa) {
+      box.innerHTML = `
+        <div class="note" style="text-align:center;padding:24px;">
+          <p style="margin:0 0 10px;font-weight:700;color:#0f172a;">Não há nenhuma Ata em andamento no momento.</p>
+          <p style="margin:0 0 14px;font-size:13px;">Clique em <strong>+ Criar Nova Ata</strong> para definir o período, o ano e os membros da comissão.</p>
+          <button type="button" class="btn pri" onclick="abrirModalNovaAta()">+ Criar Nova Ata</button>
+        </div>`;
+      return;
+    }
+
+    const stats = contarLancamentosAta(ativa.id);
+    const comissaoHtml = (ativa.comissao || [])
+      .slice()
+      .sort((a, b) => (a.funcao === 'PRESIDENTE' ? -1 : b.funcao === 'PRESIDENTE' ? 1 : getPostoRank(a.postoGraduacao) - getPostoRank(b.postoGraduacao)))
+      .map(m => `<div class="comissao-linha"><span>${formatarNomeComGuerraDestaque(m)}</span></div>`)
+      .join('');
+
+    box.innerHTML = `
+      <article class="rc ata-ativa-card" style="padding:18px;">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px;">
+          <div>
+            <span class="selo-andamento">Ata em Andamento</span>
+            <h3 style="margin:8px 0 2px;font-size:20px;font-weight:800;">
+              TAF · ${esc(ativa.periodo)} ${esc(ativa.ano)}
+            </h3>
+            <small class="blk">UNIDADE: BATALHÃO DE POLÍCIA MILITAR RODOVIÁRIA - BPMRV</small>
+          </div>
+          <div class="acts" style="flex-wrap:wrap;">
+            <a href="taf.html?ata=${encodeURIComponent(ativa.id)}" class="btn pri">Abrir Lançamentos</a>
+            <button type="button" class="btn" onclick="abrirModalEditarAta('${esc(ativa.id)}')">Editar Ata / Comissão</button>
+            <button type="button" class="btn danger" onclick="abrirModalEncerrarAta('${esc(ativa.id)}')">Encerrar Ata</button>
+          </div>
+        </div>
+
+        <div class="comissao-box" style="margin-top:12px;">
+          <div class="fl" style="margin-bottom:6px;">Membros da Comissão</div>
+          ${comissaoHtml || '<small>Sem membros cadastrados.</small>'}
+        </div>
+
+        <div class="chips" style="margin-top:10px;margin-bottom:0;">
+          <span class="chip">Total lançado: <strong class="num">${stats.total}</strong></span>
+          <span class="chip" style="background:#d1fae5;border-color:#a7f3d0;color:#065f46;">Avaliados: <strong class="num">${stats.avaliados}</strong></span>
+          <span class="chip amber">Não avaliados: <strong class="num">${stats.naoAvaliados}</strong></span>
+          <span class="chip rose">Ausentes: <strong class="num">${stats.ausentes}</strong></span>
+        </div>
+      </article>`;
+  }
+
+  function renderizarAtasEncerradas() {
+    const box = document.getElementById('container-atas-encerradas');
+    const busca = norm(document.getElementById('filtro-ata-busca')?.value || '');
+    const periodoFiltro = document.getElementById('filtro-ata-periodo')?.value || 'ALL';
+
+    const encerradas = atas
+      .filter(a => a.status === 'ENCERRADA')
+      .filter(a => {
+        if (periodoFiltro !== 'ALL' && a.periodo !== periodoFiltro) return false;
+        if (!busca) return true;
+        const comissaoStr = (a.comissao || []).map(m => `${m.postoGraduacao || ''} ${m.nome || ''} ${m.nomeGuerra || ''} ${m.matricula || ''} ${m.funcao || ''}`).join(' ');
+        const hay = norm(`${a.periodo || ''} ${a.ano || ''} ${a.dataFechamento || ''} ${a.bcgNumero || ''} ${a.bcgData || ''} ${comissaoStr}`);
+        return hay.includes(busca);
+      })
+      .sort((a, b) => {
+        const anoDiff = Number(b.ano || 0) - Number(a.ano || 0);
+        if (anoDiff !== 0) return anoDiff;
+        const pA = a.periodo === 'NOVEMBRO/DEZEMBRO' ? 2 : 1;
+        const pB = b.periodo === 'NOVEMBRO/DEZEMBRO' ? 2 : 1;
+        return pB - pA;
+      });
+
+    if (!encerradas.length) {
+      box.innerHTML = `<p class="empty">Nenhuma Ata encerrada corresponde ao filtro.</p>`;
+      return;
+    }
+
+    box.innerHTML = encerradas.map(a => {
+      const stats = contarLancamentosAta(a.id);
+      const comissaoHtml = (a.comissao || [])
+        .map(m => `<div class="comissao-linha"><span>${formatarNomeComGuerraDestaque(m)}</span></div>`)
+        .join('');
+
+      const bcgStatus = a.bcgNumero
+        ? `<span class="chip" style="background:#dbeafe;border-color:#93c5fd;color:#1e3a8a;">BCG Nº ${esc(a.bcgNumero)} · Data ${esc(formatarDataBR(a.bcgData))}</span>`
+        : `<span class="chip amber">Aguardando registro do BCG</span>`;
+
+      return `
+        <article class="card-encerrada">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:8px;">
+            <div>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <span class="selo-encerrada">Ata Encerrada · Somente Leitura</span>
+                ${bcgStatus}
+              </div>
+              <h3 style="margin:8px 0 2px;font-size:18px;font-weight:800;">
+                TAF · ${esc(a.periodo)} ${esc(a.ano)}
+              </h3>
+              <small>Data de fechamento da Ata: <strong>${esc(formatarDataBR(a.dataFechamento))}</strong> · ${stats.total} registro(s)</small>
+            </div>
+            <a href="taf.html?ata=${encodeURIComponent(a.id)}&readonly=1" class="btn sm">Consultar Ata (PDF / Excel)</a>
+          </div>
+
+          <div class="comissao-box">
+            <div class="fl" style="margin-bottom:4px;">Comissão (Bloqueada)</div>
+            ${comissaoHtml || '<small>Sem membros registrados.</small>'}
+          </div>
+
+          <div class="bcg-inline">
+            <div>
+              <label class="fl" for="bcg-num-${esc(a.id)}">Nº do BCG</label>
+              <input type="text" id="bcg-num-${esc(a.id)}" class="in" style="height:40px;min-height:40px;font-size:14px;"
+                value="${esc(a.bcgNumero || '')}" placeholder="Ex.: 042/2026" />
+            </div>
+            <div>
+              <label class="fl" for="bcg-data-${esc(a.id)}">Data do BCG</label>
+              <input type="date" id="bcg-data-${esc(a.id)}" class="in" style="height:40px;min-height:40px;font-size:14px;"
+                value="${esc(a.bcgData || '')}" />
+            </div>
+            <button type="button" class="btn pri sm" style="height:40px;" onclick="salvarDadosBcg('${esc(a.id)}')">
+              Salvar BCG
+            </button>
+          </div>
+        </article>`;
+    }).join('');
+  }
+
+  function renderizarTudo() {
+    renderizarAtaAtiva();
+    renderizarAtasEncerradas();
+  }
+
+  function abrirModal(id) {
+    const m = document.getElementById(id);
+    if (m) { m.classList.remove('hidden'); m.classList.add('flex'); }
+  }
+
+  function fecharModal(id) {
+    const m = document.getElementById(id);
+    if (m) { m.classList.add('hidden'); m.classList.remove('flex'); }
+  }
+
+function fecharModalBackdrop(ev, id) {
+  if (id === 'modal-ata') return;
+  if (ev.target && ev.target.id === id) fecharModal(id);
+}
+
+function abrirModalNovaAta() {
+    const jaExisteAtiva = atas.some(a => a.status === 'ATIVA');
+    if (jaExisteAtiva) {
+      showToast('Já existe uma Ata em andamento. Encerre a Ata atual antes de abrir uma nova.', 'error');
+      return;
+    }
+    document.getElementById('ata-edit-id').value = '';
+    document.getElementById('modal-ata-titulo').textContent = 'Nova Ata do TAF';
+    document.getElementById('ata-periodo').value = '';
+    document.getElementById('ata-ano').value = String(new Date().getFullYear());
+    document.getElementById('busca-efetivo-comissao').value = '';
+    document.getElementById('lista-resultados-efetivo').innerHTML = '';
+    comissaoRascunho = [];
+    renderizarComissaoRascunho();
+    atualizarEstadoBuscaComissao();
+    atualizarEstadoBotaoSalvarAta();
+    abrirModal('modal-ata');
+  }
+
+  function abrirModalEditarAta(ataId) {
+    const ata = atas.find(a => a.id === ataId);
+    if (!ata || ata.status !== 'ATIVA') return;
+    document.getElementById('ata-edit-id').value = ata.id;
+    document.getElementById('modal-ata-titulo').textContent = 'Editar Ata em Andamento';
+    document.getElementById('ata-periodo').value = ata.periodo || '';
+    document.getElementById('ata-ano').value = ata.ano || new Date().getFullYear();
+    document.getElementById('busca-efetivo-comissao').value = '';
+    document.getElementById('lista-resultados-efetivo').innerHTML = '';
+    comissaoRascunho = Array.isArray(ata.comissao) ? ata.comissao.map(x => ({ ...x })) : [];
+    renderizarComissaoRascunho();
+    atualizarEstadoBuscaComissao();
+    atualizarEstadoBotaoSalvarAta();
+    abrirModal('modal-ata');
+  }
+
+function pesquisarEfetivoComissao() {
+  if (comissaoRascunho.length >= 3) {
+    atualizarEstadoBuscaComissao();
+    return;
+  }
+
+  const termo = norm(document.getElementById('busca-efetivo-comissao').value);
+  const box = document.getElementById('lista-resultados-efetivo');
+
+  if (!termo) {
+    box.innerHTML = `<small class="blk">Digite o nome de guerra ou a matrícula e clique em Pesquisar.</small>`;
+    return;
+  }
+
+  const encontrados = efetivo
+    .filter(p => {
+      const guerra = norm(p.nomeGuerra || '');
+      const mat = norm(p.matricula || '');
+      return guerra.includes(termo) || mat.includes(termo);
+    })
+    .sort((a, b) => getPostoRank(a.postoGraduacao) - getPostoRank(b.postoGraduacao));
+
+  if (!encontrados.length) {
+    box.innerHTML = `<small class="blk">Nenhum policial encontrado para "${esc(document.getElementById('busca-efetivo-comissao').value)}".</small>`;
+    return;
+  }
+
+  const qtdPres = comissaoRascunho.filter(m => m.funcao === 'PRESIDENTE').length;
+  const qtdMemb = comissaoRascunho.filter(m => m.funcao === 'MEMBRO').length;
+
+  box.innerHTML = encontrados.map(p => {
+    const jaAdicionado = comissaoRascunho.some(m => m.id === p.id);
+    const disPres = jaAdicionado || qtdPres >= 1 ? 'disabled' : '';
+    const disMemb = jaAdicionado || qtdMemb >= 2 ? 'disabled' : '';
+
+    return `
+      <div class="busca-resultado-item">
+        <div style="min-width:0;">
+          <b style="font-size:13px;">${esc(p.postoGraduacao || '')} ${esc(p.nome || '')}</b>
+          <small class="blk">Guerra: <strong>${esc(p.nomeGuerra || '-')}</strong> · Mat.: ${esc(p.matricula || '-')}</small>
+        </div>
+        <div class="acts" style="flex-shrink:0;">
+          <button type="button" class="btn sm" ${disPres} onclick="adicionarMembroComissao('${esc(p.id)}', 'PRESIDENTE')">+ Presidente</button>
+          <button type="button" class="btn sm" ${disMemb} onclick="adicionarMembroComissao('${esc(p.id)}', 'MEMBRO')">+ Membro</button>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+function adicionarMembroComissao(policialId, funcao) {
+  const p = efetivo.find(item => item.id === policialId);
+  if (!p) return;
+
+  if (comissaoRascunho.some(m => m.id === p.id)) {
+    showToast('Este policial já foi adicionado à comissão.', 'error');
+    return;
+  }
+
+  const qtdPres = comissaoRascunho.filter(m => m.funcao === 'PRESIDENTE').length;
+  const qtdMemb = comissaoRascunho.filter(m => m.funcao === 'MEMBRO').length;
+
+  if (funcao === 'PRESIDENTE' && qtdPres >= 1) {
+    showToast('A comissão só pode ter 1 PRESIDENTE.', 'error');
+    return;
+  }
+  if (funcao === 'MEMBRO' && qtdMemb >= 2) {
+    showToast('A comissão só pode ter 2 MEMBROS.', 'error');
+    return;
+  }
+
+  comissaoRascunho.push({
+    id: p.id,
+    postoGraduacao: p.postoGraduacao || '',
+    nome: p.nome || '',
+    nomeGuerra: p.nomeGuerra || '',
+    matricula: p.matricula || '',
+    funcao
+  });
+
+  const inputBusca = document.getElementById('busca-efetivo-comissao');
+  const boxResultados = document.getElementById('lista-resultados-efetivo');
+  if (inputBusca) inputBusca.value = '';
+  if (boxResultados) boxResultados.innerHTML = '';
+
+  renderizarComissaoRascunho();
+  atualizarEstadoBuscaComissao(comissaoRascunho.length < 3);
+  atualizarEstadoBotaoSalvarAta();
+}
+
+function removerMembroComissao(policialId) {
+  comissaoRascunho = comissaoRascunho.filter(m => m.id !== policialId);
+
+  const inputBusca = document.getElementById('busca-efetivo-comissao');
+  const boxResultados = document.getElementById('lista-resultados-efetivo');
+  if (inputBusca) inputBusca.value = '';
+  if (boxResultados) boxResultados.innerHTML = '';
+
+  renderizarComissaoRascunho();
+  atualizarEstadoBuscaComissao(true);
+  atualizarEstadoBotaoSalvarAta();
+}
+
+  function atualizarEstadoBuscaComissao(focarCampo = false) {
+  const inputBusca = document.getElementById('busca-efetivo-comissao');
+  const btnPesquisar = document.getElementById('btn-pesquisar-comissao');
+  const boxResultados = document.getElementById('lista-resultados-efetivo');
+  const comissaoCompleta = comissaoRascunho.length >= 3;
+
+  if (inputBusca) {
+    inputBusca.disabled = comissaoCompleta;
+    if (comissaoCompleta) {
+      inputBusca.value = '';
+      inputBusca.placeholder = 'Comissão completa (3/3). Remova um membro para pesquisar novamente.';
+    } else {
+      inputBusca.placeholder = 'Digite nome de guerra ou matrícula...';
+    }
+  }
+
+  if (btnPesquisar) {
+    btnPesquisar.disabled = comissaoCompleta;
+  }
+
+  if (comissaoCompleta && boxResultados) {
+    boxResultados.innerHTML = `<small class="blk">Limite de 3 integrantes atingido. Para alterar alguém, clique em <strong>Remover</strong> abaixo.</small>`;
+  }
+
+  if (!comissaoCompleta && focarCampo && inputBusca) {
+    setTimeout(() => inputBusca.focus(), 40);
+  }
+}
+  function renderizarComissaoRascunho() {
+    const qtdPres = comissaoRascunho.filter(m => m.funcao === 'PRESIDENTE').length;
+    const qtdMemb = comissaoRascunho.filter(m => m.funcao === 'MEMBRO').length;
+    document.getElementById('contador-comissao').textContent = `${qtdPres}/1 Presidente · ${qtdMemb}/2 Membros`;
+
+    const box = document.getElementById('lista-comissao-selecionada');
+    if (!comissaoRascunho.length) {
+      box.innerHTML = `<small class="blk" style="text-align:center;">Nenhum integrante adicionado ainda.</small>`;
+      return;
+    }
+
+    box.innerHTML = comissaoRascunho.map(m => `
+      <div class="comissao-linha">
+        <span>${formatarNomeComGuerraDestaque(m)}</span>
+        <button type="button" class="btn sm danger" onclick="removerMembroComissao('${esc(m.id)}')">Remover</button>
+      </div>`).join('');
+  }
+
+  function atualizarEstadoBotaoSalvarAta() {
+    const periodo = document.getElementById('ata-periodo').value;
+    const ano = Number(document.getElementById('ata-ano').value);
+    const qtdPres = comissaoRascunho.filter(m => m.funcao === 'PRESIDENTE').length;
+    const qtdMemb = comissaoRascunho.filter(m => m.funcao === 'MEMBRO').length;
+    const valido = Boolean(periodo) && Number.isFinite(ano) && ano >= 2020 && qtdPres === 1 && qtdMemb === 2;
+    document.getElementById('btn-confirmar-ata').disabled = !valido;
+  }
+
+  async function salvarAta(ev) {
+    ev.preventDefault();
+    const editId = document.getElementById('ata-edit-id').value.trim();
+    const periodo = document.getElementById('ata-periodo').value.trim();
+    const ano = Number(document.getElementById('ata-ano').value);
+    const qtdPres = comissaoRascunho.filter(m => m.funcao === 'PRESIDENTE').length;
+    const qtdMemb = comissaoRascunho.filter(m => m.funcao === 'MEMBRO').length;
+
+    if (!periodo || !Number.isFinite(ano) || qtdPres !== 1 || qtdMemb !== 2) {
+      showToast('Informe Período, Ano e complete a comissão com 1 Presidente e 2 Membros.', 'error');
+      return;
+    }
+
+    const agoraIso = new Date().toISOString();
+
+    try {
+      if (editId) {
+        const atual = atas.find(a => a.id === editId);
+        const payload = {
+          periodo,
+          ano,
+          comissao: comissaoRascunho,
+          updatedAt: agoraIso
+        };
+        if (db) await db.collection(COLECAO_ATAS).doc(editId).set(payload, { merge: true });
+        atas = atas.map(a => a.id === editId ? { ...atual, ...payload } : a);
+        salvarCacheAtas();
+        fecharModal('modal-ata');
+        renderizarTudo();
+        showToast('Ata atualizada com sucesso.');
+      } else {
+        const novoId = `ata_${ano}_${periodo === 'MAIO/JUNHO' ? '1' : '2'}_${Date.now()}`;
+        const novaAta = {
+          id: novoId,
+          unidade: 'BATALHÃO DE POLÍCIA MILITAR RODOVIÁRIA - BPMRV',
+          periodo,
+          ano,
+          status: 'ATIVA',
+          dataFechamento: null,
+          comissao: comissaoRascunho,
+          bcgNumero: '',
+          bcgData: '',
+          createdAt: agoraIso,
+          updatedAt: agoraIso
+        };
+        if (db) await db.collection(COLECAO_ATAS).doc(novoId).set(novaAta);
+        atas.push(novaAta);
+        salvarCacheAtas();
+        fecharModal('modal-ata');
+        renderizarTudo();
+        showToast(`Ata ${periodo} ${ano} criada e aberta para lançamentos.`);
+      }
+    } catch (err) {
+      console.error('Erro ao salvar Ata:', err);
+      showToast('Falha ao salvar a Ata no Firestore.', 'error');
+    }
+  }
+
+  function abrirModalEncerrarAta(ataId) {
+    const ata = atas.find(a => a.id === ataId);
+    if (!ata || ata.status !== 'ATIVA') return;
+    const stats = contarLancamentosAta(ata.id);
+    document.getElementById('encerrar-ata-id').value = ata.id;
+    document.getElementById('data-fechamento-ata').value = new Date().toISOString().slice(0, 10);
+    document.getElementById('resumo-encerramento-ata').innerHTML = `
+      <p style="margin:0 0 6px;"><b>TAF ${esc(ata.periodo)} ${esc(ata.ano)}</b></p>
+      <p style="margin:0;">Registros lançados nesta Ata: <b>${stats.total}</b> (${stats.avaliados} avaliados · ${stats.naoAvaliados} não avaliados · ${stats.ausentes} ausentes).</p>
+    `;
+    abrirModal('modal-encerrar-ata');
+  }
+
+  async function confirmarEncerramentoAta() {
+    const ataId = document.getElementById('encerrar-ata-id').value.trim();
+    const dataFechamento = document.getElementById('data-fechamento-ata').value.trim();
+    if (!ataId || !dataFechamento) {
+      showToast('Informe a data de fechamento da Ata.', 'error');
+      return;
+    }
+
+    try {
+      const payload = {
+        status: 'ENCERRADA',
+        dataFechamento,
+        updatedAt: new Date().toISOString()
+      };
+      if (db) await db.collection(COLECAO_ATAS).doc(ataId).set(payload, { merge: true });
+      atas = atas.map(a => a.id === ataId ? { ...a, ...payload } : a);
+      salvarCacheAtas();
+      fecharModal('modal-encerrar-ata');
+      renderizarTudo();
+      showToast('Ata encerrada! Agora está bloqueada para alterações e liberada para o BCG.');
+    } catch (err) {
+      console.error('Erro ao encerrar Ata:', err);
+      showToast('Erro ao encerrar a Ata.', 'error');
+    }
+  }
+
+  async function salvarDadosBcg(ataId) {
+    const bcgNumero = (document.getElementById(`bcg-num-${ataId}`)?.value || '').trim();
+    const bcgData = (document.getElementById(`bcg-data-${ataId}`)?.value || '').trim();
+
+    if (!bcgNumero || !bcgData) {
+      showToast('Preencha o Nº do BCG e a Data do BCG.', 'error');
+      return;
+    }
+
+    try {
+      const payload = {
+        bcgNumero,
+        bcgData,
+        updatedAt: new Date().toISOString()
+      };
+      if (db) await db.collection(COLECAO_ATAS).doc(ataId).set(payload, { merge: true });
+      atas = atas.map(a => a.id === ataId ? { ...a, ...payload } : a);
+      salvarCacheAtas();
+      renderizarAtasEncerradas();
+      showToast(`BCG Nº ${bcgNumero} salvo para a Ata.`);
+    } catch (err) {
+      console.error('Erro ao salvar BCG:', err);
+      showToast('Erro ao salvar dados do BCG.', 'error');
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    carregarCaches();
+    renderizarTudo();
+    initFirebase();
+  });
+
+</script>
+</body>
+</html>
