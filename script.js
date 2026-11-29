@@ -1136,11 +1136,11 @@ function saveAtaMeta() {
     const semestre = getSelectedSemestre();
     const meta = {
       ataId: currentAtaId || '',
-      om: document.getElementById('ata-om').value,
+      om: getElValueSafe('ata-om', ''),
       semestre,
       numero: buildAtaTitle(semestre),
-      data: document.getElementById('ata-data').value,
-      comissao: document.getElementById('ata-comissao').value
+      data: getElValueSafe('ata-data', ''),
+      comissao: getElValueSafe('ata-comissao', '')
     };
     localStorage.setItem(getScopedStorageKey(ATA_META_KEY), JSON.stringify(meta));
     updatePrintHeader();
