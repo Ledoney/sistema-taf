@@ -89,23 +89,23 @@
   }
   .busca-resultado-item:hover {
     background: #f8fafc;
-    border-color: #94a3b8;
+    border-color: #496285;
   }
   .grid-atas-encerradas {
     display: grid;
     gap: 12px;
   }
   .card-encerrada {
-    background: #ffffff;
-    border: 1px solid #e2e8f0;
+    background: #f1f5f9;
+    border: 1px solid #cbd5e1;
     border-radius: 14px;
     padding: 0;
     overflow: hidden;
-    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
   }
   .card-encerrada:hover {
-    border-color: #cbd5e1;
-    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
+    border-color: #94a3b8;
+    box-shadow: 0 4px 14px rgba(1, 4, 8, 0.12);
   }
   .card-encerrada-cabecalho {
     display: flex;
@@ -116,9 +116,6 @@
     padding: 14px 16px;
     cursor: pointer;
     user-select: none;
-  }
-  .card-encerrada-cabecalho:hover {
-    background: #f8fafc;
   }
   .card-encerrada-acoes {
     display: flex;
@@ -171,7 +168,14 @@
     min-height: 0;
     display: grid;
     gap: 12px;
-    padding: 14px 16px 16px;
+    padding: 0 16px;
+  }
+  .card-encerrada-detalhes-inner > :first-child {
+    margin-top: 14px;
+  }
+
+  .card-encerrada-detalhes-inner > :last-child {
+    margin-bottom: 16px;
   }
   .card-encerrada[data-expanded="true"] .card-encerrada-detalhes-inner {
     padding: 14px 16px 16px;
