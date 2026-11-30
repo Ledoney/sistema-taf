@@ -258,6 +258,15 @@
     overflow-x: hidden;
     overflow-y: auto;
     }
+  .bcg-legenda {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #07397a;
+  padding-bottom: 4px;
+  border-bottom: 1px solid #e2e8f0;
+}
 </style>
 </head>
 <body>
@@ -698,21 +707,22 @@ function renderizarAtasEncerradas() {
                 ${comissaoHtml || '<small>Sem membros registrados.</small>'}
               </div>
 
-              <div class="bcg-inline">
-                <div>
-                  <label class="fl" for="bcg-num-${esc(a.id)}">Nº do BCG</label>
-                  <input type="text" id="bcg-num-${esc(a.id)}" class="in" style="height:40px;min-height:40px;font-size:14px;"
-                    value="${esc(a.bcgNumero || '')}" placeholder="Ex.: 042/2026" />
-                </div>
-                <div>
-                  <label class="fl" for="bcg-data-${esc(a.id)}">Data do BCG</label>
-                  <input type="date" id="bcg-data-${esc(a.id)}" class="in" style="height:40px;min-height:40px;font-size:14px;"
-                    value="${esc(a.bcgData || '')}" />
-                </div>
-                <button type="button" class="btn pri sm" style="height:40px;" onclick="salvarDadosBcg('${esc(a.id)}')">
-                  Salvar BCG
-                </button>
-              </div>
+          <div class="bcg-inline">
+            <div class="bcg-legenda">Publicação da Ata</div>
+            <div>
+              <label class="fl" for="bcg-num-${esc(a.id)}">Nº do BCG</label>
+              <input type="text" id="bcg-num-${esc(a.id)}" class="in" style="height:40px;min-height:40px;font-size:14px;"
+                value="${esc(a.bcgNumero || '')}" placeholder="Ex.: 042/2026" />
+            </div>
+            <div>
+              <label class="fl" for="bcg-data-${esc(a.id)}">Data do BCG</label>
+              <input type="date" id="bcg-data-${esc(a.id)}" class="in" style="height:40px;min-height:40px;font-size:14px;"
+                value="${esc(a.bcgData || '')}" />
+            </div>
+            <button type="button" class="btn pri sm" style="height:40px;" onclick="salvarDadosBcg('${esc(a.id)}')">
+              Salvar BCG
+            </button>
+          </div>
             </div>
           </div>
         </article>`;
