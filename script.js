@@ -1210,7 +1210,10 @@ function getAvaliadosRecords() {
 }
 
 function updatePrintHeader() {
-  const om = getElValueSafe('ata-om', '').trim() || cString(currentAtaDoc?.om || '').trim() || UNIDADE_PADRAO_ATA;
+  const om =
+    getElValueSafe('ata-om', '').trim() ||
+    String(currentAtaDoc?.om || '').trim() ||
+    UNIDADE_PADRAO_ATA;
   const semestre = getSelectedSemestre();
   const tituloAta = buildAtaTitle(semestre);
   const dataRaw = getElValueSafe('ata-data', '');
