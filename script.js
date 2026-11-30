@@ -90,6 +90,7 @@ const PROTOCOLO_MASCULINO = [
 const STORAGE_KEY = 'taf_ata_registros_v2';
 const ATA_META_KEY = 'taf_ata_cabecalho_v2';
 const ATAS_COLLECTION_NAME = 'taf_bpmrv_atas';
+const UNIDADE_PADRAO_ATA = 'Batalhão de Polícia Militar Rodoviária';
 
 let currentAtaId = '';
 let currentAtaDoc = null;
@@ -1209,7 +1210,7 @@ function getAvaliadosRecords() {
 }
 
 function updatePrintHeader() {
-  const om = getElValueSafe('ata-om', '').trim() || currentAtaDoc?.om || 'UNIDADE';
+  const om = getElValueSafe('ata-om', '').trim() || cString(currentAtaDoc?.om || '').trim() || UNIDADE_PADRAO_ATA;
   const semestre = getSelectedSemestre();
   const tituloAta = buildAtaTitle(semestre);
   const dataRaw = getElValueSafe('ata-data', '');
