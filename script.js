@@ -1755,6 +1755,443 @@ function exportAtaExcel() {
   showToast('Planilha Excel gerada com abas separadas (ATA_TAF, Não Avaliados e Ausentes).');
 }
 
+function exportAtaWord() {
+  if (records.length === 0) {
+    showToast('Não há registros na Ata para gerar o documento Word.', 'error');
+    return;
+  }
+
+  const orderedAll = records.slice().sort(compareRecordsBySeniority);
+  const avaliados = orderedAll.filter(r => r.situacaoTaf !== 'NAO_AVALIADO' && r.situacaoTaf !== 'AUSENTE');
+  const naoAvaliados = orderedAll.filter(r => r.situacaoTaf === 'NAO_AVALIADO');
+  const ausentes = orderedAll.filter(r => r.situacaoTaf === 'AUSENTE');
+
+  const escW = (val) => String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+
+  const formatMembroLinha = (m, fallbackRole = 'MEMBRO') => {
+    if (!m) return '';
+    if (typeof m === 'string') {
+      const clean = m.trim();
+      return clean ? escW(clean) : '';
+    }
+    const posto = String(m.posto || m.postoGraduacao || m.graduacao || '').trim();
+    const quadro = String(m.quadro || '').trim();
+    const postoQuadro = [posto, quadro].filter(Boolean).join(' ');
+    const nome = String(m.nome || m.nomeCompleto || '').trim();
+    const mat = String(m.matricula || m.re || m.mat || '').trim();
+    const funcao = String(m.funcao || m.cargo || m.papel || fallbackRole).trim();
+
+    if (!postoQuadro && !nome && !mat) return '';
+
+    const parts = [];
+    if (postoQuadro) parts.push(`<strong>${escW(postoQuadro)}</strong>`);
+    if (nome) {
+      const tokens = nome.split(/\s+/).filter(Boolean);
+      if (tokens.length > 1) {
+        const first = tokens[0];
+        const rest = tokens.slice(1).join(' ');
+        parts.push(`<strong>${escW(first)}</strong> ${escW(rest)}`);
+      } else {
+        parts.push(`<strong>${escW(nome)}</strong>`);
+      }
+    }
+    const left = parts.join(' ');
+    const right = [mat ? escW(mat) : '', funcao ? escW(funcao) : ''].filter(Boolean).join(' - ');
+    return [left, right].filter(Boolean).join(' &ndash; ');
+  };
+
+  const doc = currentAtaDoc || {};
+  const omRaw =
+    getElValueSafe('ata-om', '').trim() ||
+    String(doc.om || doc.unidade || '').trim() ||
+    'Batalhão de Polícia Militar Rodoviária - BPMRV';
+  const omUpper = omRaw.toUpperCase();
+  const omDisplay = omUpper.includes('BPMRV') ? omRaw : `${omRaw} - BPMRV`;
+
+  const semestre = getSelectedSemestre();
+  const anoRef = String(doc.ano || doc.anoReferencia || '').trim() ||
+    String(getElValueSafe('ata-data', '').match(/(20\d{2})/)?.[1] || '') ||
+    String(new Date().getFullYear());
+
+  const periodoRaw =
+    String(doc.periodoAplicacao || doc.dataAplicacao || doc.periodo || doc.data || getElValueSafe('ata-data', '') || '').trim();
+
+  let periodoFmt = '';
+  if (periodoRaw) {
+    const isoMatch = periodoRaw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (isoMatch) {
+      periodoFmt = `${isoMatch[3]}/${isoMatch[2]}/${isoMatch[1]}`;
+    } else {
+      periodoFmt = periodoRaw;
+      if (!/\b20\d{2}\b/.test(periodoFmt)) {
+        periodoFmt = `${periodoFmt} ${anoRef}`.trim();
+      }
+    }
+  } else {
+    periodoFmt = `NOVEMBRO/DEZEMBRO ${anoRef}`;
+  }
+
+  const membrosLines = [];
+  const rawComissao = doc.comissao;
+  if (Array.isArray(rawComissao) && rawComissao.length > 0) {
+    rawComissao.forEach((m, idx) => {
+      const role = idx === 0 ? 'PRESIDENTE' : 'MEMBRO';
+      const line = formatMembroLinha(m, role);
+      if (line) membrosLines.push(line);
+    });
+  } else if (rawComissao && typeof rawComissao === 'object') {
+    const pres = rawComissao.presidente || doc.presidente;
+    const m1 = rawComissao.membro1 || rawComissao.primeiroMembro || doc.membro1;
+    const m2 = rawComissao.membro2 || rawComissao.segundoMembro || doc.membro2;
+    [
+      [pres, 'PRESIDENTE'],
+      [m1, 'MEMBRO'],
+      [m2, 'MEMBRO']
+    ].forEach(([obj, role]) => {
+      const line = formatMembroLinha(obj, role);
+      if (line) membrosLines.push(line);
+    });
+  }
+
+  if (membrosLines.length === 0) {
+    const comText = String((typeof rawComissao === 'string' ? rawComissao : '') || getElValueSafe('ata-comissao', '')).trim();
+    if (comText) {
+      comText.split(/\r?\n|;|\s*\|\s*/).forEach((chunk, idx) => {
+        const line = formatMembroLinha(chunk, idx === 0 ? 'PRESIDENTE' : 'MEMBRO');
+        if (line) membrosLines.push(line);
+      });
+    }
+  }
+
+  if (membrosLines.length === 0) {
+    membrosLines.push(
+      '<strong>CAP QOPM KLEBER</strong> DE SOUZA OLIVEIRA &ndash; 36675021 - PRESIDENTE',
+      '<strong>ST QPPM VALDOIR</strong> ROBERTO DIAS &ndash; 117421022 - MEMBRO',
+      '<strong>2º SGT QPPM LEDONEY</strong> FERREIRA B. DA SILVA &ndash; 99961021 - MEMBRO'
+    );
+  }
+
+  const tituloCentral = String(doc.tituloConclusao || doc.tituloAta || '').trim() ||
+    `ATA DE CONCLUSÃO DO TAF - (${semestre.toUpperCase()}/${escW(anoRef)})`;
+
+  const topHeaderHtml = `
+    <div class="doc-meta">
+      <p class="meta-line"><strong>UNIDADE:</strong> ${escW(omDisplay)}</p>
+      <p class="meta-line"><strong>DATA DA APLICAÇÃO DO TAF:</strong> ${escW(periodoFmt)}</p>
+      <p class="meta-line"><strong>MEMBROS DA COMISSÃO:</strong></p>
+      <div class="membros-bloco">
+        ${membrosLines.map(l => `<p class="membro-line">${l}</p>`).join('')}
+      </div>
+      <p class="ata-main-title"><u>${tituloCentral}</u></p>
+      <p class="sec-title sec-resultado">1. RESULTADO</p>
+    </div>`;
+
+  const avaliadosHtmlRows = (avaliados.length ? avaliados : [null]).map(r => {
+    if (!r) {
+      return `<tr><td colspan="13" class="c">Nenhum militar avaliado registrado.</td></tr>`;
+    }
+    const fullName = `${r.posto ? r.posto + ' ' : ''}${r.nome}`.trim().toUpperCase();
+    const matricula = (r.re || r.mat || '').trim() || '-';
+    const idade = r.idade !== null && r.idade !== undefined ? r.idade : '-';
+
+    const isBarra = r.modalidadeBraco === 'barra';
+    const hasBraco = r.bracoValor !== null && r.bracoValor !== undefined;
+
+    const barraRep = isBarra && hasBraco ? r.bracoValor : '-';
+    const barraPts = isBarra && hasBraco ? formatPt(r.pontuacoes?.braco ?? 0, 2) : '-';
+
+    const apoioRep = !isBarra && hasBraco ? r.bracoValor : '-';
+    const apoioPts = !isBarra && hasBraco ? formatPt(r.pontuacoes?.braco ?? 0, 2) : '-';
+
+    const hasAbd = r.abdominal !== null && r.abdominal !== undefined;
+    const abdRep = hasAbd ? r.abdominal : '-';
+    const abdPts = hasAbd ? formatPt(r.pontuacoes?.abdominal ?? 0, 2) : '-';
+
+    const hasCorrida = r.corrida !== null && r.corrida !== undefined;
+    const corridaPercurso = hasCorrida ? r.corrida : '-';
+    const corridaPts = hasCorrida ? formatPt(r.pontuacoes?.corrida ?? 0, 2) : '-';
+
+    const totalPontos = formatPt(r.mediaFinal, 2);
+    const parecer = (r.statusLabel || '').toUpperCase();
+
+    return `
+      <tr>
+        <td class="l nome">${escW(fullName)}</td>
+        <td class="c">${escW(matricula)}</td>
+        <td class="c">${escW(idade)}</td>
+        <td class="c">${escW(barraRep)}</td>
+        <td class="c">${escW(barraPts)}</td>
+        <td class="c">${escW(apoioRep)}</td>
+        <td class="c">${escW(apoioPts)}</td>
+        <td class="c">${escW(abdRep)}</td>
+        <td class="c">${escW(abdPts)}</td>
+        <td class="c">${escW(corridaPercurso)}</td>
+        <td class="c">${escW(corridaPts)}</td>
+        <td class="c">${escW(totalPontos)}</td>
+        <td class="c">${escW(parecer)}</td>
+      </tr>`;
+  }).join('');
+
+  const parecerLegendaHtml = `
+    <div class="parecer-legenda">
+      <table class="legenda-tbl">
+        <tr>
+          <td class="leg-label" rowspan="2">Parecer:</td>
+          <td class="leg-item">Até 6,9 pontos ...................................................</td>
+          <td class="leg-val">INAPTO</td>
+        </tr>
+        <tr>
+          <td class="leg-item">De 7,0 a 10,0pontos ............................................</td>
+          <td class="leg-val">APTO</td>
+        </tr>
+      </table>
+    </div>`;
+
+  let extraTablesHtml = '';
+
+  if (naoAvaliados.length > 0) {
+    const naoAvalRows = naoAvaliados.map(r => {
+      const fullName = `${r.posto ? r.posto + ' ' : ''}${r.nome}`.trim().toUpperCase();
+      const matricula = (r.re || r.mat || '').trim() || '-';
+      const parecer = (r.parecerTexto || formatParecerNaoAvaliado(r.parecerTipo, r.parecerDetalhe)).toUpperCase();
+      return `
+        <tr>
+          <td class="l nome">${escW(fullName)}</td>
+          <td class="c">${escW(matricula)}</td>
+          <td class="c">${escW(parecer)}</td>
+        </tr>`;
+    }).join('');
+
+    extraTablesHtml += `
+      <p class="sec-title">2. POLICIAIS MILITARES QUE NÃO FORAM AVALIADOS (AFASTAMENTOS REGULAMENTARES)</p>
+      <table class="taf-tbl taf-sub">
+        <thead>
+          <tr>
+            <th style="width:62%;">Posto / Grad. / Nome</th>
+            <th style="width:16%;">Matrícula</th>
+            <th style="width:22%;">Parecer</th>
+          </tr>
+        </thead>
+        <tbody>${naoAvalRows}</tbody>
+      </table>`;
+  }
+
+  if (ausentes.length > 0) {
+    const ausentesRows = ausentes.map(r => {
+      const fullName = `${r.posto ? r.posto + ' ' : ''}${r.nome}`.trim().toUpperCase();
+      const matricula = (r.re || r.mat || '').trim() || '-';
+      return `
+        <tr>
+          <td class="l nome">${escW(fullName)}</td>
+          <td class="c">${escW(matricula)}</td>
+          <td class="c">AUSENTE</td>
+        </tr>`;
+    }).join('');
+
+    extraTablesHtml += `
+      <p class="sec-title">3. POLICIAIS MILITARES QUE NÃO REALIZARAM O TAF</p>
+      <table class="taf-tbl taf-sub">
+        <thead>
+          <tr>
+            <th style="width:62%;">Posto / Grad. / Nome</th>
+            <th style="width:16%;">Matrícula</th>
+            <th style="width:22%;">Parecer</th>
+          </tr>
+        </thead>
+        <tbody>${ausentesRows}</tbody>
+      </table>`;
+  }
+
+  const wordHtml = `
+<html xmlns:o="urn:schemas-microsoft-com:office:office"
+      xmlns:w="urn:schemas-microsoft-com:office:word"
+      xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+<meta charset="utf-8" />
+<title>Ata TAF</title>
+<!--[if gte mso 9]>
+<xml>
+  <w:WordDocument>
+    <w:View>Print</w:View>
+    <w:Zoom>100</w:Zoom>
+    <w:DoNotOptimizeForBrowser/>
+  </w:WordDocument>
+</xml>
+<![endif]-->
+<style>
+  @page Section1 {
+    size: 29.7cm 21.0cm;
+    mso-page-orientation: landscape;
+    margin: 1.2cm 1.0cm 1.2cm 1.0cm;
+  }
+  div.Section1 {
+    page: Section1;
+  }
+  body {
+    font-family: "Times New Roman", Times, serif;
+    font-size: 9pt;
+    color: #000000;
+    margin: 0;
+    padding: 0;
+  }
+  .doc-meta {
+    font-family: "Times New Roman", Times, serif;
+    color: #000000;
+    margin-bottom: 6pt;
+  }
+  .meta-line {
+    font-size: 9.5pt;
+    margin: 0 0 2pt 0;
+    line-height: 1.25;
+  }
+  .membros-bloco {
+    margin: 4pt 0 8pt 0;
+  }
+  .membro-line {
+    font-size: 9.5pt;
+    margin: 0 0 1.5pt 0;
+    line-height: 1.25;
+  }
+  .ata-main-title {
+    font-size: 10pt;
+    font-weight: bold;
+    text-align: center;
+    margin: 8pt 0 8pt 0;
+    letter-spacing: 0.2pt;
+  }
+  .sec-title {
+    font-family: "Times New Roman", Times, serif;
+    font-size: 10pt;
+    font-weight: bold;
+    text-align: left;
+    margin: 14pt 0 4pt 0;
+    text-transform: uppercase;
+  }
+  .sec-resultado {
+    margin: 6pt 0 4pt 0;
+  }
+  table.taf-tbl {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+    font-family: "Times New Roman", Times, serif;
+    font-size: 8.5pt;
+    color: #000000;
+  }
+  table.taf-tbl thead {
+    display: table-header-group;
+  }
+  table.taf-tbl tr {
+    page-break-inside: avoid;
+  }
+  table.taf-tbl th,
+  table.taf-tbl td {
+    border: 1px solid #000000;
+    padding: 3pt 4pt;
+    vertical-align: middle;
+    word-wrap: break-word;
+  }
+  table.taf-tbl th {
+    font-weight: bold;
+    text-align: center;
+    background-color: #ffffff;
+    line-height: 1.15;
+  }
+  table.taf-tbl td.l {
+    text-align: left;
+  }
+  table.taf-tbl td.c {
+    text-align: center;
+  }
+  .parecer-legenda {
+    margin: 8pt 0 6pt 0;
+    font-family: "Times New Roman", Times, serif;
+    font-size: 9.5pt;
+    color: #000000;
+  }
+  table.legenda-tbl {
+    border-collapse: collapse;
+    font-family: "Times New Roman", Times, serif;
+    font-size: 9.5pt;
+    color: #000000;
+  }
+  table.legenda-tbl td {
+    border: none;
+    padding: 1pt 4pt 1pt 0;
+    vertical-align: top;
+  }
+  table.legenda-tbl td.leg-label {
+    padding-right: 16pt;
+  }
+  table.legenda-tbl td.leg-val {
+    padding-left: 8pt;
+  }
+</style>
+</head>
+<body>
+<div class="Section1">
+  ${topHeaderHtml}
+  <table class="taf-tbl">
+    <colgroup>
+      <col style="width:27%;" />
+      <col style="width:7.5%;" />
+      <col style="width:5%;" />
+      <col style="width:6.5%;" />
+      <col style="width:5.5%;" />
+      <col style="width:6.5%;" />
+      <col style="width:5.5%;" />
+      <col style="width:6.5%;" />
+      <col style="width:5.5%;" />
+      <col style="width:6.5%;" />
+      <col style="width:5.5%;" />
+      <col style="width:6%;" />
+      <col style="width:6.5%;" />
+    </colgroup>
+    <thead>
+      <tr>
+        <th rowspan="3">Posto / Grad. / Nome</th>
+        <th rowspan="3">Matrícula</th>
+        <th rowspan="3">Idade<br/>(anos)</th>
+        <th colspan="8">Exercícios</th>
+        <th rowspan="3">Total<br/>pontos</th>
+        <th rowspan="3">Parecer</th>
+      </tr>
+      <tr>
+        <th colspan="2">Flexão na Barra</th>
+        <th colspan="2">Flexão de Braço<br/>sobre o solo</th>
+        <th colspan="2">Abdominal<br/>Carl-up ou<br/>Remador</th>
+        <th colspan="2">Corrida<br/>(12 minutos)</th>
+      </tr>
+      <tr>
+        <th>Nº<br/>Repetições</th>
+        <th>Pontos</th>
+        <th>Nº<br/>Repetições</th>
+        <th>Pontos</th>
+        <th>Nº<br/>Repetições</th>
+        <th>Pontos</th>
+        <th>Percurso</th>
+        <th>Pontos</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${avaliadosHtmlRows}
+    </tbody>
+  </table>
+  ${parecerLegendaHtml}
+  ${extraTablesHtml}
+</div>
+</body>
+</html>`;
+
+  const blob = new Blob(['﻿', wordHtml], { type: 'application/msword;charset=utf-8' });
+  const suffix = currentAtaId ? `_${currentAtaId}` : '';
+  downloadBlob(blob, `ATA_TAF${suffix}_${new Date().toISOString().slice(0, 10)}.doc`);
+  showToast('Documento Word (.doc) gerado no formato oficial da Ata!');
+}
 function exportJSON() {
   if (records.length === 0) {
     showToast('Não há registros na Ata para exportar.', 'error');
@@ -2427,7 +2864,6 @@ function getInitialViewFromUrl() {
     const params = new URLSearchParams(window.location.search || '');
     const view = String(params.get('view') || params.get('aba') || '').trim().toLowerCase();
     if (VIEWS.includes(view)) return view;
-    // Consulta somente leitura (ata encerrada) abre direto na guia Ata
     if (params.get('readonly') === '1') return 'ata';
   } catch (e) {}
   return null;
