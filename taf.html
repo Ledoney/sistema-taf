@@ -186,6 +186,7 @@
     <div class="head noprint"><div><h2>Relação nominal (Avaliados)</h2><p id="records-count">0 de 0</p></div>
       <div class="tools">
         <button type="button" class="btn pri" onclick="exportAtaExcel()">Gerar Excel</button>
+        <button type="button" class="btn" style="background:#eff6ff;border-color:#93c5fd;color:#1e3a8a;font-weight:700;" onclick="exportAtaWord()">Gerar Word</button>
         <button type="button" class="btn" onclick="prepareAndPrint()"><svg viewBox="0 0 24 24"><path d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4H7v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>Imprimir</button>
         <details class="more"><summary class="btn">Mais</summary>
           <div class="menu">
@@ -313,7 +314,7 @@
         <label><input type="radio" name="calc-pista" id="calc-pista-400" value="400" class="sr-only" onchange="recalculateCorridaCalc()" />400 m</label>
         <label><input type="radio" name="calc-pista" id="calc-pista-425" value="425" class="sr-only" onchange="recalculateCorridaCalc()" checked />425 m</label></div></div>
       <div><span class="fl">Voltas completas</span><div id="calc-grid-voltas" class="vgrid"></div></div>
-      <div><label class="fl" for="calc-volta-incompleta">Metros da volta incompleta</label><input type="number" id="calc-volta-incompleta" class="in num" inputmode="numeric" min="0" max="5000" placeholder="Ex.: 150" oninput="recalculateCorridaCalc()" /></div>
+      <div><label class="fl" for="calc-volta-incompleta">Metros da volta incompleta</label><input id="calc-volta-incompleta" class="in num" inputmode="numeric" min="0" max="5000" placeholder="Ex.: 150" oninput="recalculateCorridaCalc()" /></div>
       <div style="text-align:center"><div id="calc-distancia-total" class="num">0</div><small>metros no total</small><small id="calc-formula-resumo" class="blk"></small></div>
     </div>
     <footer><button type="button" class="btn" onclick="resetCorridaCalc()">Limpar</button><button type="button" class="btn pri" onclick="sendDistanciaToTafAndCopy()">Usar na prova de corrida</button></footer>
