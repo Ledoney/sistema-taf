@@ -1804,6 +1804,68 @@ function exportAtaWord() {
     return [left, right].filter(Boolean).join(' &ndash; ');
   };
 
+  const parseMembroAssinatura = (m, fallbackRole = 'Membro') => {
+    if (!m) return null;
+
+    const formatRoleTitle = (rawRole) => {
+      const clean = String(rawRole || fallbackRole).trim();
+      if (!clean) return 'Membro';
+      const up = clean.toUpperCase();
+      if (up === 'PRESIDENTE') return 'Presidente';
+      if (up === 'MEMBRO') return 'Membro';
+      return clean.charAt(0).toUpperCase() + clean.slice(1).toLowerCase();
+    };
+
+    const formatNomeComDestaque = (fullNome) => {
+      const tokens = String(fullNome || '').trim().split(/\s+/).filter(Boolean);
+      if (tokens.length === 0) return '';
+      if (tokens.length === 1) return `<strong>${escW(tokens[0].toUpperCase())}</strong>`;
+      const first = tokens[0].toUpperCase();
+      const rest = tokens.slice(1).join(' ').toUpperCase();
+      return `<strong>${escW(first)}</strong> ${escW(rest)}`;
+    };
+
+    if (typeof m === 'string') {
+      const raw = m.trim();
+      if (!raw) return null;
+      const parts = raw.split(/\s*(?:–|-|\|)\s*/).map(s => s.trim()).filter(Boolean);
+      let role = fallbackRole;
+      if (parts.length > 1) {
+        const last = parts[parts.length - 1].toUpperCase();
+        if (last.includes('PRESIDENTE') || last.includes('MEMBRO') || last.length <= 25) {
+          role = parts.pop();
+        }
+      }
+      let mat = '';
+      if (parts.length > 1 && /^\d{5,}$/.test(parts[parts.length - 1])) {
+        mat = parts.pop();
+      }
+      const nomeCompleto = parts.join(' ').trim();
+      if (!nomeCompleto) return null;
+      return {
+        nomeHtml: formatNomeComDestaque(nomeCompleto),
+        funcao: formatRoleTitle(role),
+        matricula: escW(mat)
+      };
+    }
+
+    const posto = String(m.posto || m.postoGraduacao || m.graduacao || '').trim();
+    const quadro = String(m.quadro || '').trim();
+    const prefixo = [posto, quadro].filter(Boolean).join(' ');
+    const nome = String(m.nome || m.nomeCompleto || '').trim();
+    const nomeCompleto = [prefixo, nome].filter(Boolean).join(' ').trim();
+    const mat = String(m.matricula || m.re || m.mat || '').trim();
+    const funcao = String(m.funcao || m.cargo || m.papel || fallbackRole).trim();
+
+    if (!nomeCompleto && !mat) return null;
+
+    return {
+      nomeHtml: formatNomeComDestaque(nomeCompleto),
+      funcao: formatRoleTitle(funcao),
+      matricula: escW(mat)
+    };
+  };
+
   const doc = currentAtaDoc || {};
   const omRaw =
     getElValueSafe('ata-om', '').trim() ||
@@ -1836,12 +1898,16 @@ function exportAtaWord() {
   }
 
   const membrosLines = [];
+  const assinaturasMembros = [];
   const rawComissao = doc.comissao;
+
   if (Array.isArray(rawComissao) && rawComissao.length > 0) {
     rawComissao.forEach((m, idx) => {
       const role = idx === 0 ? 'PRESIDENTE' : 'MEMBRO';
       const line = formatMembroLinha(m, role);
       if (line) membrosLines.push(line);
+      const sig = parseMembroAssinatura(m, role);
+      if (sig) assinaturasMembros.push(sig);
     });
   } else if (rawComissao && typeof rawComissao === 'object') {
     const pres = rawComissao.presidente || doc.presidente;
@@ -1854,6 +1920,8 @@ function exportAtaWord() {
     ].forEach(([obj, role]) => {
       const line = formatMembroLinha(obj, role);
       if (line) membrosLines.push(line);
+      const sig = parseMembroAssinatura(obj, role);
+      if (sig) assinaturasMembros.push(sig);
     });
   }
 
@@ -1861,8 +1929,11 @@ function exportAtaWord() {
     const comText = String((typeof rawComissao === 'string' ? rawComissao : '') || getElValueSafe('ata-comissao', '')).trim();
     if (comText) {
       comText.split(/\r?\n|;|\s*\|\s*/).forEach((chunk, idx) => {
-        const line = formatMembroLinha(chunk, idx === 0 ? 'PRESIDENTE' : 'MEMBRO');
+        const role = idx === 0 ? 'PRESIDENTE' : 'MEMBRO';
+        const line = formatMembroLinha(chunk, role);
         if (line) membrosLines.push(line);
+        const sig = parseMembroAssinatura(chunk, role);
+        if (sig) assinaturasMembros.push(sig);
       });
     }
   }
@@ -1872,6 +1943,14 @@ function exportAtaWord() {
       '<strong>CAP QOPM KLEBER</strong> DE SOUZA OLIVEIRA &ndash; 36675021 - PRESIDENTE',
       '<strong>ST QPPM VALDOIR</strong> ROBERTO DIAS &ndash; 117421022 - MEMBRO',
       '<strong>2º SGT QPPM LEDONEY</strong> FERREIRA B. DA SILVA &ndash; 99961021 - MEMBRO'
+    );
+  }
+
+  if (assinaturasMembros.length === 0) {
+    assinaturasMembros.push(
+      { nomeHtml: '<strong>CAP QOPM KLEBER</strong> DE SOUZA OLIVEIRA', funcao: 'Presidente', matricula: '36675021' },
+      { nomeHtml: '<strong>ST QPPM VALDOIR</strong> ROBERTO DIAS', funcao: 'Membro', matricula: '117421022' },
+      { nomeHtml: '<strong>2º SGT QPPM LEDONEY</strong> FERREIRA B. DA SILVA', funcao: 'Membro', matricula: '99961021' }
     );
   }
 
@@ -2008,6 +2087,36 @@ function exportAtaWord() {
       </table>`;
   }
 
+  const mesesPt = [
+    'janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho',
+    'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'
+  ];
+  const hoje = new Date();
+  const dataGeracaoExtenso = `${hoje.getDate()} de ${mesesPt[hoje.getMonth()]} de ${hoje.getFullYear()}.`;
+  const localDataLinha = `Campo Grande - MS, ${dataGeracaoExtenso}`;
+
+  const colsCount = Math.max(assinaturasMembros.length, 1);
+  const colWidthPct = (100 / colsCount).toFixed(2);
+  const assinaturaCellsHtml = assinaturasMembros.map(m => `
+    <td class="sig-col" style="width:${colWidthPct}%;">
+      <p class="sig-nome">${m.nomeHtml}</p>
+      <p class="sig-funcao">${escW(m.funcao)}</p>
+      ${m.matricula ? `<p class="sig-mat">${m.matricula}</p>` : ''}
+    </td>
+  `).join('');
+
+const assinaturaBlocoHtml = `
+    <div class="assinatura-bloco">
+      <p class="local-data-line">${escW(localDataLinha)}</p>
+      <p style="margin:0; font-size:11pt; line-height:11pt;">&nbsp;</p>
+      <p style="margin:0; font-size:11pt; line-height:11pt;">&nbsp;</p>
+      <table class="sig-tbl">
+        <tr>
+          ${assinaturaCellsHtml}
+        </tr>
+      </table>
+    </div>`;
+
   const wordHtml = `
 <html xmlns:o="urn:schemas-microsoft-com:office:office"
       xmlns:w="urn:schemas-microsoft-com:office:word"
@@ -2132,6 +2241,46 @@ function exportAtaWord() {
   table.legenda-tbl td.leg-val {
     padding-left: 8pt;
   }
+  .assinatura-bloco {
+    margin-top: 22pt;
+    page-break-inside: avoid;
+    font-family: "Times New Roman", Times, serif;
+    color: #000000;
+  }
+  .local-data-line {
+    font-size: 10pt;
+    text-align: right;
+    margin: 0 0 38pt 0;
+    padding-right: 12pt;
+  }
+  table.sig-tbl {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+    font-family: "Times New Roman", Times, serif;
+    color: #000000;
+  }
+  table.sig-tbl td.sig-col {
+    border: none;
+    text-align: center;
+    vertical-align: top;
+    padding: 0 6pt;
+  }
+  .sig-nome {
+    font-size: 9.5pt;
+    margin: 0 0 2pt 0;
+    line-height: 1.25;
+  }
+  .sig-funcao {
+    font-size: 9.5pt;
+    margin: 0 0 1pt 0;
+    line-height: 1.25;
+  }
+  .sig-mat {
+    font-size: 9.5pt;
+    margin: 0;
+    line-height: 1.25;
+  }
 </style>
 </head>
 <body>
@@ -2185,6 +2334,7 @@ function exportAtaWord() {
   </table>
   ${parecerLegendaHtml}
   ${extraTablesHtml}
+  ${assinaturaBlocoHtml}
 </div>
 </body>
 </html>`;
