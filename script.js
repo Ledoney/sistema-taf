@@ -1886,7 +1886,9 @@ function exportAtaWord() {
       <div class="membros-bloco">
         ${membrosLines.map(l => `<p class="membro-line">${l}</p>`).join('')}
       </div>
+      <p style="margin:0; font-size:12pt; line-height:12pt;">&nbsp;</p>
       <p class="ata-main-title"><u>${tituloCentral}</u></p>
+      <p style="margin:0; font-size:12pt; line-height:12pt;">&nbsp;</p>
       <p class="sec-title sec-resultado">1. RESULTADO</p>
     </div>`;
 
