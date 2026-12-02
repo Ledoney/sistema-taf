@@ -1755,6 +1755,167 @@ function exportAtaExcel() {
   showToast('Planilha Excel gerada com abas separadas (ATA_TAF, Não Avaliados e Ausentes).');
 }
 
+/* =====================================================================
+ *  exportAtaWord()  —  gera um .docx REAL (OpenXML) idêntico ao Modelo_de_ATA_TAF.docx
+ *  - Sem bibliotecas externas (inclui um mini-empacotador ZIP "store")
+ *  - Medidas extraídas do modelo (em twips: 1 cm = 567 twips, 1 pt = 20 twips)
+ *      Página A4 paisagem 16840 x 11907 | margens sup/inf 680, esq/dir 567
+ *      Tabela principal: colunas 5922·991·648·1001·698·1001·698·1001·698·869·698·687·778
+ *      Células: margens 60/80/60/80, borda 0,75pt (sz 6), altura mínima 170, fonte 8,5pt
+ *      Estilos: meta-line, membro-line, ata-main-title, sec-title, local-data-line, sig-*
+ * ===================================================================== */
+
+/* ---------- mini ZIP (método "store", sem compressão) ---------- */
+function _zipStore(files) {
+  const enc = new TextEncoder();
+  const crcTable = (() => {
+    const t = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) {
+      let c = n;
+      for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+      t[n] = c >>> 0;
+    }
+    return t;
+  })();
+  const crc32 = (buf) => {
+    let c = 0xFFFFFFFF;
+    for (let i = 0; i < buf.length; i++) c = crcTable[(c ^ buf[i]) & 0xFF] ^ (c >>> 8);
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  };
+
+  const now = new Date();
+  const dosTime = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
+  const dosDate = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
+
+  const chunks = [];
+  const central = [];
+  let offset = 0;
+
+  files.forEach(({ name, data }) => {
+    const nameBytes = enc.encode(name);
+    const bytes = typeof data === 'string' ? enc.encode(data) : data;
+    const crc = crc32(bytes);
+
+    const lh = new DataView(new ArrayBuffer(30));
+    lh.setUint32(0, 0x04034b50, true);
+    lh.setUint16(4, 20, true);
+    lh.setUint16(6, 0x0800, true);
+    lh.setUint16(8, 0, true);
+    lh.setUint16(10, dosTime, true);
+    lh.setUint16(12, dosDate, true);
+    lh.setUint32(14, crc, true);
+    lh.setUint32(18, bytes.length, true);
+    lh.setUint32(22, bytes.length, true);
+    lh.setUint16(26, nameBytes.length, true);
+    lh.setUint16(28, 0, true);
+    chunks.push(new Uint8Array(lh.buffer), nameBytes, bytes);
+
+    const ch = new DataView(new ArrayBuffer(46));
+    ch.setUint32(0, 0x02014b50, true);
+    ch.setUint16(4, 20, true);
+    ch.setUint16(6, 20, true);
+    ch.setUint16(8, 0x0800, true);
+    ch.setUint16(10, 0, true);
+    ch.setUint16(12, dosTime, true);
+    ch.setUint16(14, dosDate, true);
+    ch.setUint32(16, crc, true);
+    ch.setUint32(20, bytes.length, true);
+    ch.setUint32(24, bytes.length, true);
+    ch.setUint16(28, nameBytes.length, true);
+    ch.setUint16(30, 0, true);
+    ch.setUint16(32, 0, true);
+    ch.setUint16(34, 0, true);
+    ch.setUint16(36, 0, true);
+    ch.setUint32(38, 0, true);
+    ch.setUint32(42, offset, true);
+    central.push(new Uint8Array(ch.buffer), nameBytes);
+
+    offset += 30 + nameBytes.length + bytes.length;
+  });
+
+  const cdSize = central.reduce((a, b) => a + b.length, 0);
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true);
+  end.setUint16(4, 0, true);
+  end.setUint16(6, 0, true);
+  end.setUint16(8, files.length, true);
+  end.setUint16(10, files.length, true);
+  end.setUint32(12, cdSize, true);
+  end.setUint32(16, offset, true);
+  end.setUint16(20, 0, true);
+
+  return new Blob([...chunks, ...central, new Uint8Array(end.buffer)], {
+    type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+  });
+}
+
+/* ---------- partes fixas do pacote .docx (estilos copiados do modelo) ---------- */
+const _DOCX_NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" ' +
+  'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
+
+const _DOCX_CONTENT_TYPES = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+  '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+  '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+  '<Default Extension="xml" ContentType="application/xml"/>' +
+  '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
+  '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>' +
+  '<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>' +
+  '</Types>';
+
+const _DOCX_RELS = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+  '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+  '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>' +
+  '</Relationships>';
+
+const _DOCX_DOC_RELS = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+  '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+  '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
+  '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>' +
+  '</Relationships>';
+
+const _DOCX_SETTINGS = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+  `<w:settings ${_DOCX_NS}>` +
+  '<w:zoom w:percent="100"/>' +
+  '<w:defaultTabStop w:val="708"/>' +
+  '<w:characterSpacingControl w:val="doNotCompress"/>' +
+  '<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat>' +
+  '<w:themeFontLang w:val="pt-BR"/>' +
+  '<w:decimalSymbol w:val=","/><w:listSeparator w:val=";"/>' +
+  '</w:settings>';
+
+const _DOCX_STYLES = (() => {
+  const pStyle = (id, spacing, jc, rpr) =>
+    `<w:style w:type="paragraph" w:customStyle="1" w:styleId="${id}"><w:name w:val="${id}"/><w:basedOn w:val="Normal"/>` +
+    ((spacing || jc) ? `<w:pPr>${spacing ? `<w:spacing ${spacing}/>` : ''}${jc ? `<w:jc w:val="${jc}"/>` : ''}</w:pPr>` : '') +
+    `<w:rPr>${rpr}</w:rPr></w:style>`;
+  const sz = (n) => `<w:sz w:val="${n}"/><w:szCs w:val="${n}"/>`;
+
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    `<w:styles ${_DOCX_NS}>` +
+    '<w:docDefaults><w:rPrDefault><w:rPr>' +
+    '<w:rFonts w:ascii="Times New Roman" w:eastAsia="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/>' +
+    '<w:lang w:val="pt-BR" w:eastAsia="pt-BR" w:bidi="ar-SA"/></w:rPr></w:rPrDefault><w:pPrDefault/></w:docDefaults>' +
+    '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/><w:rPr>' + sz(24) + '</w:rPr></w:style>' +
+    '<w:style w:type="character" w:default="1" w:styleId="Fontepargpadro"><w:name w:val="Default Paragraph Font"/><w:uiPriority w:val="1"/><w:semiHidden/><w:unhideWhenUsed/></w:style>' +
+    '<w:style w:type="table" w:default="1" w:styleId="Tabelanormal"><w:name w:val="Normal Table"/><w:uiPriority w:val="99"/><w:semiHidden/><w:unhideWhenUsed/>' +
+    '<w:tblPr><w:tblInd w:w="0" w:type="dxa"/><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="108" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar></w:tblPr></w:style>' +
+    '<w:style w:type="numbering" w:default="1" w:styleId="Semlista"><w:name w:val="No List"/><w:uiPriority w:val="99"/><w:semiHidden/><w:unhideWhenUsed/></w:style>' +
+    pStyle('meta-line', 'w:after="40"', null, sz(19)) +
+    pStyle('membro-line', 'w:after="30"', null, sz(19)) +
+    pStyle('ata-main-title', 'w:before="160" w:after="160"', 'center', '<w:b/><w:bCs/><w:spacing w:val="4"/>' + sz(20)) +
+    pStyle('sec-title', 'w:before="280" w:after="80"', null, '<w:b/><w:bCs/><w:caps/>' + sz(20)) +
+    pStyle('local-data-line', 'w:after="760"', 'right', sz(20)) +
+    pStyle('sig-nome', 'w:after="40"', null, sz(19)) +
+    pStyle('sig-funcao', 'w:after="20"', null, sz(19)) +
+    pStyle('sig-mat', null, null, sz(19)) +
+    '<w:style w:type="character" w:styleId="Forte"><w:name w:val="Strong"/><w:basedOn w:val="Fontepargpadro"/><w:uiPriority w:val="22"/><w:qFormat/><w:rPr><w:b/><w:bCs/></w:rPr></w:style>' +
+    '<w:style w:type="paragraph" w:styleId="NormalWeb"><w:name w:val="Normal (Web)"/><w:basedOn w:val="Normal"/><w:uiPriority w:val="99"/><w:semiHidden/><w:unhideWhenUsed/>' +
+    '<w:pPr><w:spacing w:before="100" w:beforeAutospacing="1" w:after="100" w:afterAutospacing="1"/></w:pPr></w:style>' +
+    '</w:styles>';
+})();
+
+/* ===================================================================== */
+
 function exportAtaWord() {
   if (records.length === 0) {
     showToast('Não há registros na Ata para gerar o documento Word.', 'error');
@@ -1766,64 +1927,96 @@ function exportAtaWord() {
   const naoAvaliados = orderedAll.filter(r => r.situacaoTaf === 'NAO_AVALIADO');
   const ausentes = orderedAll.filter(r => r.situacaoTaf === 'AUSENTE');
 
-  const escW = (val) => String(val ?? '')
+  /* ---------- utilitários XML ---------- */
+  const esc = (val) => String(val ?? '')
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
 
-  const formatMembroLinha = (m, fallbackRole = 'MEMBRO') => {
-    if (!m) return '';
-    if (typeof m === 'string') {
-      const clean = m.trim();
-      return clean ? escW(clean) : '';
-    }
-    const posto = String(m.posto || m.postoGraduacao || m.graduacao || '').trim();
-    const quadro = String(m.quadro || '').trim();
-    const postoQuadro = [posto, quadro].filter(Boolean).join(' ');
-    const nome = String(m.nome || m.nomeCompleto || '').trim();
-    const mat = String(m.matricula || m.re || m.mat || '').trim();
-    const funcao = String(m.funcao || m.cargo || m.papel || fallbackRole).trim();
+  const COLOR = '<w:color w:val="000000"/>';
 
-    if (!postoQuadro && !nome && !mat) return '';
+  // Run para parágrafos com estilo (meta-line, membro-line, sig-*, títulos...)
+  const runS = (text, { strong = false, underline = false } = {}) =>
+    `<w:r><w:rPr>${strong ? '<w:rStyle w:val="Forte"/>' : ''}${COLOR}${underline ? '<w:u w:val="single"/>' : ''}</w:rPr>` +
+    `<w:t xml:space="preserve">${esc(text)}</w:t></w:r>`;
 
-    const parts = [];
-    if (postoQuadro) parts.push(`<strong>${escW(postoQuadro)}</strong>`);
-    if (nome) {
-      const tokens = nome.split(/\s+/).filter(Boolean);
-      if (tokens.length > 1) {
-        const first = tokens[0];
-        const rest = tokens.slice(1).join(' ');
-        parts.push(`<strong>${escW(first)}</strong> ${escW(rest)}`);
-      } else {
-        parts.push(`<strong>${escW(nome)}</strong>`);
-      }
-    }
-    const left = parts.join(' ');
-    const right = [mat ? escW(mat) : '', funcao ? escW(funcao) : ''].filter(Boolean).join(' - ');
-    return [left, right].filter(Boolean).join(' &ndash; ');
+  // Parágrafo com estilo
+  const pS = (style, runs, jc) =>
+    `<w:p><w:pPr><w:pStyle w:val="${style}"/>${jc ? `<w:jc w:val="${jc}"/>` : ''}<w:rPr>${COLOR}</w:rPr></w:pPr>${runs || ''}</w:p>`;
+
+  // Parágrafo "espaçador" (NormalWeb com altura exata do modelo)
+  const spacer = (line, szHalfPt, withNbsp) => {
+    const szX = szHalfPt ? `<w:sz w:val="${szHalfPt}"/><w:szCs w:val="${szHalfPt}"/>` : '';
+    return `<w:p><w:pPr><w:pStyle w:val="NormalWeb"/>` +
+      `<w:spacing w:before="0" w:beforeAutospacing="0" w:after="0" w:afterAutospacing="0" w:line="${line}" w:lineRule="atLeast"/>` +
+      `<w:rPr>${COLOR}${szX}</w:rPr></w:pPr>` +
+      (withNbsp ? `<w:r><w:rPr>${COLOR}${szX}</w:rPr><w:t>\u00A0</w:t></w:r>` : '') +
+      `</w:p>`;
   };
 
-  const parseMembroAssinatura = (m, fallbackRole = 'Membro') => {
+  // Células de tabela: fonte 8,5pt (sz 17), Times New Roman
+  const rprT = (bold) =>
+    `<w:rPr><w:rFonts w:eastAsia="Times New Roman"/>${bold ? '<w:b/><w:bCs/>' : ''}${COLOR}<w:sz w:val="17"/><w:szCs w:val="17"/></w:rPr>`;
+
+  const pT = (lines, { jc = null, bold = false } = {}) => {
+    const arr = Array.isArray(lines) ? lines : [lines];
+    const runs = arr.map((ln, i) =>
+      `<w:r>${rprT(bold)}${i > 0 ? '<w:br/>' : ''}<w:t xml:space="preserve">${esc(ln)}</w:t></w:r>`
+    ).join('');
+    const empty = arr.length === 1 && arr[0] === '' ;
+    return `<w:p><w:pPr>${jc ? `<w:jc w:val="${jc}"/>` : ''}${rprT(bold)}</w:pPr>${empty ? '' : runs}</w:p>`;
+  };
+
+  const bordersXml = (val, sz) =>
+    '<w:tcBorders>' + ['top', 'left', 'bottom', 'right'].map(s =>
+      `<w:${s} w:val="${val}"${sz ? ` w:sz="${sz}" w:space="0" w:color="000000"` : ''}/>`).join('') + '</w:tcBorders>';
+  const B_LINE = bordersXml('single', 6);
+  const B_NIL = bordersXml('nil');
+
+  const marXml = (t, l, b, r) =>
+    `<w:tcMar><w:top w:w="${t}" w:type="dxa"/><w:left w:w="${l}" w:type="dxa"/><w:bottom w:w="${b}" w:type="dxa"/><w:right w:w="${r}" w:type="dxa"/></w:tcMar>`;
+
+  const tc = ({ w, span = 1, vm = null, brd = '', shd = false, mar = '', va = 'center', paras }) =>
+    `<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/>` +
+    (span > 1 ? `<w:gridSpan w:val="${span}"/>` : '') +
+    (vm === 'restart' ? '<w:vMerge w:val="restart"/>' : vm === 'cont' ? '<w:vMerge/>' : '') +
+    brd +
+    (shd ? '<w:shd w:val="clear" w:color="auto" w:fill="FFFFFF"/>' : '') +
+    mar +
+    `<w:vAlign w:val="${va}"/></w:tcPr>${paras}</w:tc>`;
+
+  const tblLook = '<w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0" w:firstColumn="1" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/>';
+  const cellMar15 = '<w:tblCellMar><w:top w:w="15" w:type="dxa"/><w:left w:w="15" w:type="dxa"/><w:bottom w:w="15" w:type="dxa"/><w:right w:w="15" w:type="dxa"/></w:tblCellMar>';
+  const tblBorders4 = '<w:tblBorders>' + ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(s =>
+    `<w:${s} w:val="single" w:sz="4" w:space="0" w:color="auto"/>`).join('') + '</w:tblBorders>';
+
+  const sum = (arr) => arr.reduce((a, b) => a + b, 0);
+
+  /* ---------- formatação de membros (modelo: posto em negrito, quadro normal, 1º nome em negrito) ---------- */
+  const formatRoleTitle = (rawRole, fallbackRole) => {
+    const clean = String(rawRole || fallbackRole || 'Membro').trim();
+    if (!clean) return 'Membro';
+    const up = clean.toUpperCase();
+    if (up === 'PRESIDENTE') return 'Presidente';
+    if (up === 'MEMBRO') return 'Membro';
+    return clean.charAt(0).toUpperCase() + clean.slice(1).toLowerCase();
+  };
+
+  const splitPostoQuadroNome = (txt) => {
+    const toks = String(txt || '').trim().split(/\s+/).filter(Boolean);
+    const rankRe = /^(\d+[ºo°]?|CEL|TEN|MAJ|CAP|ST|SUBTEN|SGT|SD|CB|ASP|CAD|AL)$/i;
+    let i = 0;
+    const rank = [];
+    while (i < toks.length - 1 && i < 3 && rankRe.test(toks[i])) rank.push(toks[i++]);
+    let quadro = '';
+    if (rank.length && i < toks.length - 1 && /^Q[A-Z]{2,5}$/i.test(toks[i])) quadro = toks[i++];
+    return { posto: rank.join(' '), quadro, nome: toks.slice(i).join(' ') };
+  };
+
+  const parseMembro = (m, fallbackRole) => {
     if (!m) return null;
-
-    const formatRoleTitle = (rawRole) => {
-      const clean = String(rawRole || fallbackRole).trim();
-      if (!clean) return 'Membro';
-      const up = clean.toUpperCase();
-      if (up === 'PRESIDENTE') return 'Presidente';
-      if (up === 'MEMBRO') return 'Membro';
-      return clean.charAt(0).toUpperCase() + clean.slice(1).toLowerCase();
-    };
-
-    const formatNomeComDestaque = (fullNome) => {
-      const tokens = String(fullNome || '').trim().split(/\s+/).filter(Boolean);
-      if (tokens.length === 0) return '';
-      if (tokens.length === 1) return `<strong>${escW(tokens[0].toUpperCase())}</strong>`;
-      const first = tokens[0].toUpperCase();
-      const rest = tokens.slice(1).join(' ').toUpperCase();
-      return `<strong>${escW(first)}</strong> ${escW(rest)}`;
-    };
 
     if (typeof m === 'string') {
       const raw = m.trim();
@@ -1832,47 +2025,48 @@ function exportAtaWord() {
       let role = fallbackRole;
       if (parts.length > 1) {
         const last = parts[parts.length - 1].toUpperCase();
-        if (last.includes('PRESIDENTE') || last.includes('MEMBRO') || last.length <= 25) {
-          role = parts.pop();
-        }
+        if (last.includes('PRESIDENTE') || last.includes('MEMBRO') || last.length <= 25) role = parts.pop();
       }
       let mat = '';
-      if (parts.length > 1 && /^\d{5,}$/.test(parts[parts.length - 1])) {
-        mat = parts.pop();
-      }
-      const nomeCompleto = parts.join(' ').trim();
-      if (!nomeCompleto) return null;
-      return {
-        nomeHtml: formatNomeComDestaque(nomeCompleto),
-        funcao: formatRoleTitle(role),
-        matricula: escW(mat)
-      };
+      if (parts.length > 1 && /^\d{5,}$/.test(parts[parts.length - 1])) mat = parts.pop();
+      const full = parts.join(' ').trim();
+      if (!full) return null;
+      const sp = splitPostoQuadroNome(full);
+      return { ...sp, mat, funcao: String(role || fallbackRole || 'MEMBRO').trim() };
     }
 
     const posto = String(m.posto || m.postoGraduacao || m.graduacao || '').trim();
     const quadro = String(m.quadro || '').trim();
-    const prefixo = [posto, quadro].filter(Boolean).join(' ');
     const nome = String(m.nome || m.nomeCompleto || '').trim();
-    const nomeCompleto = [prefixo, nome].filter(Boolean).join(' ').trim();
     const mat = String(m.matricula || m.re || m.mat || '').trim();
     const funcao = String(m.funcao || m.cargo || m.papel || fallbackRole).trim();
-
-    if (!nomeCompleto && !mat) return null;
-
-    return {
-      nomeHtml: formatNomeComDestaque(nomeCompleto),
-      funcao: formatRoleTitle(funcao),
-      matricula: escW(mat)
-    };
+    if (!posto && !nome && !mat) return null;
+    return { posto, quadro, nome, mat, funcao };
   };
 
+  // Linha da comissão: "MAJ QOPM KLEBER DE SOUZA OLIVEIRA - 36675021 - PRESIDENTE"
+  const membroLineXml = (mm) => {
+    let runs = '';
+    if (mm.posto) runs += runS(mm.posto + ' ', { strong: true });
+    if (mm.quadro) runs += runS(mm.quadro + ' ');
+    if (mm.nome) {
+      const tk = mm.nome.split(/\s+/).filter(Boolean);
+      runs += runS(tk[0], { strong: true });
+      if (tk.length > 1) runs += runS(' ' + tk.slice(1).join(' ') + ' ');
+      else runs += runS(' ');
+    }
+    const tail = [mm.mat, String(mm.funcao || '').toUpperCase()].filter(Boolean).join(' - ');
+    if (tail) runs += runS('- ' + tail);
+    return pS('membro-line', runs);
+  };
+
+  /* ---------- cabeçalho do documento ---------- */
   const doc = currentAtaDoc || {};
   const omRaw =
     getElValueSafe('ata-om', '').trim() ||
     String(doc.om || doc.unidade || '').trim() ||
     'Batalhão de Polícia Militar Rodoviária - BPMRV';
-  const omUpper = omRaw.toUpperCase();
-  const omDisplay = omUpper.includes('BPMRV') ? omRaw : `${omRaw} - BPMRV`;
+  const omDisplay = (omRaw.toUpperCase().includes('BPMRV') ? omRaw : `${omRaw} - BPMRV`).toUpperCase();
 
   const semestre = getSelectedSemestre();
   const anoRef = String(doc.ano || doc.anoReferencia || '').trim() ||
@@ -1889,91 +2083,116 @@ function exportAtaWord() {
       periodoFmt = `${isoMatch[3]}/${isoMatch[2]}/${isoMatch[1]}`;
     } else {
       periodoFmt = periodoRaw;
-      if (!/\b20\d{2}\b/.test(periodoFmt)) {
-        periodoFmt = `${periodoFmt} ${anoRef}`.trim();
-      }
+      if (!/\b20\d{2}\b/.test(periodoFmt)) periodoFmt = `${periodoFmt} ${anoRef}`.trim();
     }
   } else {
     periodoFmt = `NOVEMBRO/DEZEMBRO ${anoRef}`;
   }
+  periodoFmt = periodoFmt.toUpperCase();
 
-  const membrosLines = [];
-  const assinaturasMembros = [];
+  /* ---------- comissão ---------- */
+  const membros = [];
   const rawComissao = doc.comissao;
 
   if (Array.isArray(rawComissao) && rawComissao.length > 0) {
     rawComissao.forEach((m, idx) => {
-      const role = idx === 0 ? 'PRESIDENTE' : 'MEMBRO';
-      const line = formatMembroLinha(m, role);
-      if (line) membrosLines.push(line);
-      const sig = parseMembroAssinatura(m, role);
-      if (sig) assinaturasMembros.push(sig);
+      const mm = parseMembro(m, idx === 0 ? 'PRESIDENTE' : 'MEMBRO');
+      if (mm) membros.push(mm);
     });
   } else if (rawComissao && typeof rawComissao === 'object') {
     const pres = rawComissao.presidente || doc.presidente;
     const m1 = rawComissao.membro1 || rawComissao.primeiroMembro || doc.membro1;
     const m2 = rawComissao.membro2 || rawComissao.segundoMembro || doc.membro2;
-    [
-      [pres, 'PRESIDENTE'],
-      [m1, 'MEMBRO'],
-      [m2, 'MEMBRO']
-    ].forEach(([obj, role]) => {
-      const line = formatMembroLinha(obj, role);
-      if (line) membrosLines.push(line);
-      const sig = parseMembroAssinatura(obj, role);
-      if (sig) assinaturasMembros.push(sig);
+    [[pres, 'PRESIDENTE'], [m1, 'MEMBRO'], [m2, 'MEMBRO']].forEach(([obj, role]) => {
+      const mm = parseMembro(obj, role);
+      if (mm) membros.push(mm);
     });
   }
 
-  if (membrosLines.length === 0) {
+  if (membros.length === 0) {
     const comText = String((typeof rawComissao === 'string' ? rawComissao : '') || getElValueSafe('ata-comissao', '')).trim();
     if (comText) {
       comText.split(/\r?\n|;|\s*\|\s*/).forEach((chunk, idx) => {
-        const role = idx === 0 ? 'PRESIDENTE' : 'MEMBRO';
-        const line = formatMembroLinha(chunk, role);
-        if (line) membrosLines.push(line);
-        const sig = parseMembroAssinatura(chunk, role);
-        if (sig) assinaturasMembros.push(sig);
+        const mm = parseMembro(chunk, idx === 0 ? 'PRESIDENTE' : 'MEMBRO');
+        if (mm) membros.push(mm);
       });
     }
   }
 
-  if (membrosLines.length === 0) {
-    membrosLines.push(
-      '<strong>CAP QOPM KLEBER</strong> DE SOUZA OLIVEIRA &ndash; 36675021 - PRESIDENTE',
-      '<strong>ST QPPM VALDOIR</strong> ROBERTO DIAS &ndash; 117421022 - MEMBRO',
-      '<strong>2º SGT QPPM LEDONEY</strong> FERREIRA B. DA SILVA &ndash; 99961021 - MEMBRO'
-    );
-  }
-
-  if (assinaturasMembros.length === 0) {
-    assinaturasMembros.push(
-      { nomeHtml: '<strong>CAP QOPM KLEBER</strong> DE SOUZA OLIVEIRA', funcao: 'Presidente', matricula: '36675021' },
-      { nomeHtml: '<strong>ST QPPM VALDOIR</strong> ROBERTO DIAS', funcao: 'Membro', matricula: '117421022' },
-      { nomeHtml: '<strong>2º SGT QPPM LEDONEY</strong> FERREIRA B. DA SILVA', funcao: 'Membro', matricula: '99961021' }
+  if (membros.length === 0) {
+    membros.push(
+      { posto: 'CAP', quadro: 'QOPM', nome: 'KLEBER DE SOUZA OLIVEIRA', mat: '36675021', funcao: 'PRESIDENTE' },
+      { posto: 'ST', quadro: 'QPPM', nome: 'VALDOIR ROBERTO DIAS', mat: '117421022', funcao: 'MEMBRO' },
+      { posto: '2º SGT', quadro: 'QPPM', nome: 'LEDONEY FERREIRA B. DA SILVA', mat: '99961021', funcao: 'MEMBRO' }
     );
   }
 
   const tituloCentral = String(doc.tituloConclusao || doc.tituloAta || '').trim() ||
-    `ATA DE CONCLUSÃO DO TAF - (${semestre.toUpperCase()}/${escW(anoRef)})`;
+    `ATA DE CONCLUSÃO DO TAF - (${String(semestre).toUpperCase()}/${anoRef})`;
 
-  const topHeaderHtml = `
-    <div class="doc-meta">
-      <p class="meta-line"><strong>UNIDADE:</strong> ${escW(omDisplay)}</p>
-      <p class="meta-line"><strong>DATA DA APLICAÇÃO DO TAF:</strong> ${escW(periodoFmt)}</p>
-      <p class="meta-line"><strong>MEMBROS DA COMISSÃO:</strong></p>
-      <div class="membros-bloco">
-        ${membrosLines.map(l => `<p class="membro-line">${l}</p>`).join('')}
-      </div>
-      <p style="margin:0; font-size:12pt; line-height:12pt;">&nbsp;</p>
-      <p class="ata-main-title"><u>${tituloCentral}</u></p>
-      <p style="margin:0; font-size:12pt; line-height:12pt;">&nbsp;</p>
-      <p class="sec-title sec-resultado">1. RESULTADO</p>
-    </div>`;
+  const topXml =
+    pS('meta-line', runS('UNIDADE:', { strong: true }) + runS(' ' + omDisplay)) +
+    pS('meta-line', runS('DATA DA APLICAÇÃO DO TAF:', { strong: true }) + runS(' ' + periodoFmt)) +
+    pS('meta-line', '') +
+    pS('meta-line', runS('MEMBROS DA COMISSÃO:', { strong: true })) +
+    membros.map(membroLineXml).join('') +
+    spacer(240, null, true) +
+    pS('ata-main-title', runS(tituloCentral, { underline: true })) +
+    spacer(240, null, true) +
+    pS('sec-title', runS('1. RESULTADO'));
 
-  const avaliadosHtmlRows = (avaliados.length ? avaliados : [null]).map(r => {
+  /* ---------- tabela principal (colunas do modelo) ---------- */
+  // Grade do modelo (soma 15690), esticada a 100% da largura útil (15706), como o Word faz no modelo
+  const G0 = [5922, 991, 648, 1001, 698, 1001, 698, 1001, 698, 869, 698, 687, 778];
+  const G = G0.map(w => Math.round(w * (16840 - 567 * 2) / sum(G0)));
+  G[0] += (16840 - 567 * 2) - sum(G);
+  const wSpan = (from, n) => sum(G.slice(from, from + n));
+
+  const hdrCell = (from, n, lines, vm) => tc({
+    w: wSpan(from, n), span: n, vm, brd: B_LINE, shd: !(vm === 'cont'),
+    mar: vm === 'cont' ? '' : marXml(60, 80, 60, 80),
+    paras: vm === 'cont' ? pT([''], { bold: true }) : pT(lines, { jc: 'center', bold: true })
+  });
+  const hdrRow = (cells) => `<w:tr><w:trPr><w:cantSplit/><w:tblHeader/></w:trPr>${cells}</w:tr>`;
+
+  const headerRows =
+    hdrRow(
+      hdrCell(0, 1, ['Posto / Grad. / Nome'], 'restart') +
+      hdrCell(1, 1, ['Matrícula'], 'restart') +
+      hdrCell(2, 1, ['Idade', '(anos)'], 'restart') +
+      hdrCell(3, 8, ['Exercícios'], null) +
+      hdrCell(11, 1, ['Total', 'pontos'], 'restart') +
+      hdrCell(12, 1, ['Parecer'], 'restart')
+    ) +
+    hdrRow(
+      hdrCell(0, 1, [''], 'cont') + hdrCell(1, 1, [''], 'cont') + hdrCell(2, 1, [''], 'cont') +
+      hdrCell(3, 2, ['Flexão na Barra'], null) +
+      hdrCell(5, 2, ['Flexão de Braço', 'sobre o solo'], null) +
+      hdrCell(7, 2, ['Abdominal', 'Carl-up ou', 'Remador'], null) +
+      hdrCell(9, 2, ['Corrida', '(12 minutos)'], null) +
+      hdrCell(11, 1, [''], 'cont') + hdrCell(12, 1, [''], 'cont')
+    ) +
+    hdrRow(
+      hdrCell(0, 1, [''], 'cont') + hdrCell(1, 1, [''], 'cont') + hdrCell(2, 1, [''], 'cont') +
+      hdrCell(3, 1, ['Nº', 'Repetições'], null) + hdrCell(4, 1, ['Pontos'], null) +
+      hdrCell(5, 1, ['Nº', 'Repetições'], null) + hdrCell(6, 1, ['Pontos'], null) +
+      hdrCell(7, 1, ['Nº', 'Repetições'], null) + hdrCell(8, 1, ['Pontos'], null) +
+      hdrCell(9, 1, ['Percurso'], null) + hdrCell(10, 1, ['Pontos'], null) +
+      hdrCell(11, 1, [''], 'cont') + hdrCell(12, 1, [''], 'cont')
+    );
+
+  const dataCell = (i, text, left) => tc({
+    w: G[i], brd: B_LINE, mar: marXml(60, 80, 60, 80),
+    paras: pT(String(text ?? ''), { jc: left ? null : 'center' })
+  });
+  const dataRow = (cells) => `<w:tr><w:trPr><w:cantSplit/><w:trHeight w:val="170"/></w:trPr>${cells}</w:tr>`;
+
+  const avaliadosRows = (avaliados.length ? avaliados : [null]).map(r => {
     if (!r) {
-      return `<tr><td colspan="13" class="c">Nenhum militar avaliado registrado.</td></tr>`;
+      return dataRow(tc({
+        w: sum(G), span: 13, brd: B_LINE, mar: marXml(60, 80, 60, 80),
+        paras: pT('Nenhum militar avaliado registrado.', { jc: 'center' })
+      }));
     }
     const fullName = `${r.posto ? r.posto + ' ' : ''}${r.nome}`.trim().toUpperCase();
     const matricula = (r.re || r.mat || '').trim() || '-';
@@ -1981,10 +2200,8 @@ function exportAtaWord() {
 
     const isBarra = r.modalidadeBraco === 'barra';
     const hasBraco = r.bracoValor !== null && r.bracoValor !== undefined;
-
     const barraRep = isBarra && hasBraco ? r.bracoValor : '-';
     const barraPts = isBarra && hasBraco ? formatPt(r.pontuacoes?.braco ?? 0, 2) : '-';
-
     const apoioRep = !isBarra && hasBraco ? r.bracoValor : '-';
     const apoioPts = !isBarra && hasBraco ? formatPt(r.pontuacoes?.braco ?? 0, 2) : '-';
 
@@ -1999,350 +2216,141 @@ function exportAtaWord() {
     const totalPontos = formatPt(r.mediaFinal, 2);
     const parecer = (r.statusLabel || '').toUpperCase();
 
-    return `
-      <tr>
-        <td class="l nome">${escW(fullName)}</td>
-        <td class="c">${escW(matricula)}</td>
-        <td class="c">${escW(idade)}</td>
-        <td class="c">${escW(barraRep)}</td>
-        <td class="c">${escW(barraPts)}</td>
-        <td class="c">${escW(apoioRep)}</td>
-        <td class="c">${escW(apoioPts)}</td>
-        <td class="c">${escW(abdRep)}</td>
-        <td class="c">${escW(abdPts)}</td>
-        <td class="c">${escW(corridaPercurso)}</td>
-        <td class="c">${escW(corridaPts)}</td>
-        <td class="c">${escW(totalPontos)}</td>
-        <td class="c">${escW(parecer)}</td>
-      </tr>`;
+    const vals = [fullName, matricula, idade, barraRep, barraPts, apoioRep, apoioPts, abdRep, abdPts,
+      corridaPercurso, corridaPts, totalPontos, parecer];
+    return dataRow(vals.map((v, i) => dataCell(i, v, i === 0)).join(''));
   }).join('');
 
-  const parecerLegendaHtml = `
-    <div class="parecer-legenda">
-      <table class="legenda-tbl">
-        <tr>
-          <td class="leg-label" rowspan="2">Parecer:</td>
-          <td class="leg-item">Até 6,9 pontos ...................................................</td>
-          <td class="leg-val">INAPTO</td>
-        </tr>
-        <tr>
-          <td class="leg-item">De 7,0 a 10,0pontos ............................................</td>
-          <td class="leg-val">APTO</td>
-        </tr>
-      </table>
-    </div>`;
+  const mainTableXml =
+    `<w:tbl><w:tblPr><w:tblW w:w="${sum(G)}" w:type="dxa"/><w:tblLayout w:type="fixed"/>${cellMar15}${tblLook}</w:tblPr>` +
+    `<w:tblGrid>${G.map(w => `<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>` +
+    headerRows + avaliadosRows + '</w:tbl>';
 
-  let extraTablesHtml = '';
+  /* ---------- legenda do parecer (tabela sem bordas do modelo) ---------- */
+  const LG = [943, 3743, 937];
+  const rprLeg = `<w:rPr><w:rFonts w:eastAsia="Times New Roman"/>${COLOR}<w:sz w:val="19"/><w:szCs w:val="19"/></w:rPr>`;
+  const pLeg = (txt) => `<w:p><w:pPr>${rprLeg}</w:pPr>${txt ? `<w:r>${rprLeg}<w:t xml:space="preserve">${esc(txt)}</w:t></w:r>` : ''}</w:p>`;
+
+  const legendXml =
+    `<w:tbl><w:tblPr><w:tblW w:w="${sum(LG)}" w:type="dxa"/><w:tblLayout w:type="fixed"/>${cellMar15}${tblLook}</w:tblPr>` +
+    `<w:tblGrid>${LG.map(w => `<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>` +
+    '<w:tr>' +
+    tc({ w: LG[0], vm: 'restart', brd: B_NIL, mar: marXml(20, 0, 20, 320), va: 'top', paras: pLeg('Parecer:') }) +
+    tc({ w: LG[1], brd: B_NIL, mar: marXml(20, 0, 20, 80), va: 'top', paras: pLeg('Até 6,9 pontos ...................................................') }) +
+    tc({ w: LG[2], brd: B_NIL, mar: marXml(20, 160, 20, 80), va: 'top', paras: pLeg('INAPTO') }) +
+    '</w:tr><w:tr>' +
+    tc({ w: LG[0], vm: 'cont', brd: B_NIL, paras: pLeg('') }) +
+    tc({ w: LG[1], brd: B_NIL, mar: marXml(20, 0, 20, 80), va: 'top', paras: pLeg('De 7,0 a 10,0pontos ............................................') }) +
+    tc({ w: LG[2], brd: B_NIL, mar: marXml(20, 160, 20, 80), va: 'top', paras: pLeg('APTO') }) +
+    '</w:tr></w:tbl>';
+
+  /* ---------- tabelas 2 e 3 (larguras do modelo) ---------- */
+  const buildSubTable = (grid, rows) => {
+    const head = '<w:tr><w:trPr><w:trHeight w:val="170"/><w:tblHeader/></w:trPr>' +
+      ['Posto / Grad. / Nome', 'Matrícula', 'Parecer'].map((t, i) =>
+        tc({ w: grid[i], paras: pT(t, { jc: 'center', bold: true }) })).join('') + '</w:tr>';
+    const body = rows.map(([nome, mat, parecer]) =>
+      '<w:tr><w:trPr><w:trHeight w:val="170"/></w:trPr>' +
+      tc({ w: grid[0], paras: pT(nome) }) +
+      tc({ w: grid[1], paras: pT(mat, { jc: 'center' }) }) +
+      tc({ w: grid[2], paras: pT(parecer, { jc: 'center' }) }) + '</w:tr>').join('');
+    return `<w:tbl><w:tblPr><w:tblW w:w="${sum(grid)}" w:type="dxa"/>${tblBorders4}<w:tblLayout w:type="fixed"/>${cellMar15}${tblLook}</w:tblPr>` +
+      `<w:tblGrid>${grid.map(w => `<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>${head}${body}</w:tbl>`;
+  };
+
+  let extraXml = '';
 
   if (naoAvaliados.length > 0) {
-    const naoAvalRows = naoAvaliados.map(r => {
-      const fullName = `${r.posto ? r.posto + ' ' : ''}${r.nome}`.trim().toUpperCase();
-      const matricula = (r.re || r.mat || '').trim() || '-';
-      const parecer = (r.parecerTexto || formatParecerNaoAvaliado(r.parecerTipo, r.parecerDetalhe)).toUpperCase();
-      return `
-        <tr>
-          <td class="l nome">${escW(fullName)}</td>
-          <td class="c">${escW(matricula)}</td>
-          <td class="c">${escW(parecer)}</td>
-        </tr>`;
-    }).join('');
-
-    extraTablesHtml += `
-      <p class="sec-title">2. POLICIAIS MILITARES QUE NÃO FORAM AVALIADOS (AFASTAMENTOS REGULAMENTARES)</p>
-      <table class="taf-tbl taf-sub">
-        <thead>
-          <tr>
-            <th style="width:62%;">Posto / Grad. / Nome</th>
-            <th style="width:16%;">Matrícula</th>
-            <th style="width:22%;">Parecer</th>
-          </tr>
-        </thead>
-        <tbody>${naoAvalRows}</tbody>
-      </table>`;
+    const rows = naoAvaliados.map(r => [
+      `${r.posto ? r.posto + ' ' : ''}${r.nome}`.trim().toUpperCase(),
+      (r.re || r.mat || '').trim() || '-',
+      (r.parecerTexto || formatParecerNaoAvaliado(r.parecerTipo, r.parecerDetalhe)).toUpperCase()
+    ]);
+    extraXml +=
+      pS('sec-title', '') +
+      pS('sec-title', runS('2. POLICIAIS MILITARES QUE NÃO FORAM AVALIADOS (AFASTAMENTOS REGULAMENTARES)')) +
+      buildSubTable([4819, 1986, 3444], rows);
   }
 
   if (ausentes.length > 0) {
-    const ausentesRows = ausentes.map(r => {
-      const fullName = `${r.posto ? r.posto + ' ' : ''}${r.nome}`.trim().toUpperCase();
-      const matricula = (r.re || r.mat || '').trim() || '-';
-      return `
-        <tr>
-          <td class="l nome">${escW(fullName)}</td>
-          <td class="c">${escW(matricula)}</td>
-          <td class="c">AUSENTE</td>
-        </tr>`;
-    }).join('');
-
-    extraTablesHtml += `
-      <p class="sec-title">3. POLICIAIS MILITARES QUE NÃO REALIZARAM O TAF</p>
-      <table class="taf-tbl taf-sub">
-        <thead>
-          <tr>
-            <th style="width:62%;">Posto / Grad. / Nome</th>
-            <th style="width:16%;">Matrícula</th>
-            <th style="width:22%;">Parecer</th>
-          </tr>
-        </thead>
-        <tbody>${ausentesRows}</tbody>
-      </table>`;
+    const rows = ausentes.map(r => [
+      `${r.posto ? r.posto + ' ' : ''}${r.nome}`.trim().toUpperCase(),
+      (r.re || r.mat || '').trim() || '-',
+      'AUSENTE'
+    ]);
+    extraXml +=
+      pS('sec-title', '') +
+      pS('sec-title', runS('3. POLICIAIS MILITARES QUE NÃO REALIZARAM O TAF')) +
+      buildSubTable([4819, 1982, 3442], rows);
   }
 
-  const mesesPt = [
-    'janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho',
-    'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'
-  ];
+  /* ---------- data e assinaturas ---------- */
+  const mesesPt = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho',
+    'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
   const hoje = new Date();
-  const dataGeracaoExtenso = `${hoje.getDate()} de ${mesesPt[hoje.getMonth()]} de ${hoje.getFullYear()}.`;
-  const localDataLinha = `Campo Grande - MS, ${dataGeracaoExtenso}`;
+  const localDataLinha = `Campo Grande - MS, ${hoje.getDate()} de ${mesesPt[hoje.getMonth()]} de ${hoje.getFullYear()}.`;
 
-  const colsCount = Math.max(assinaturasMembros.length, 1);
-  const colWidthPct = (100 / colsCount).toFixed(2);
-  const assinaturaCellsHtml = assinaturasMembros.map(m => `
-    <td class="sig-col" style="width:${colWidthPct}%;">
-      <p class="sig-nome">${m.nomeHtml}</p>
-      <p class="sig-funcao">${escW(m.funcao)}</p>
-      ${m.matricula ? `<p class="sig-mat">${m.matricula}</p>` : ''}
-    </td>
-  `).join('');
+  const PAGE_W = 16840 - 567 * 2; // largura útil = 15706
+  const nSig = Math.max(membros.length, 1);
+  const sigW = Math.floor(PAGE_W / nSig);
+  const sigGrid = Array.from({ length: nSig }, (_, i) => (i === nSig - 1 ? PAGE_W - sigW * (nSig - 1) : sigW));
 
-const assinaturaBlocoHtml = `
-    <div class="assinatura-bloco">
-      <p class="local-data-line">${escW(localDataLinha)}</p>
-      <p style="margin:0; font-size:11pt; line-height:11pt;">&nbsp;</p>
-      <p style="margin:0; font-size:11pt; line-height:11pt;">&nbsp;</p>
-      <table class="sig-tbl">
-        <tr>
-          ${assinaturaCellsHtml}
-        </tr>
-      </table>
-    </div>`;
+  const sigCells = membros.map((mm, i) => {
+    // Modelo: "MAJ" (negrito) + " PM KLEBER DE SOUZA OLIVEIRA"
+    const nomeUp = String(mm.nome || '').toUpperCase();
+    const pmTag = /\bPM$/i.test(mm.posto || '') ? '' : 'PM ';
+    let nomeRuns = '';
+    if (mm.posto) nomeRuns += runS(mm.posto, { strong: true });
+    nomeRuns += runS(` ${pmTag}${nomeUp}`.replace(/\s+$/, ''));
+    const funcao = formatRoleTitle(mm.funcao, i === 0 ? 'Presidente' : 'Membro');
+    return tc({
+      w: sigGrid[i], brd: B_NIL, mar: marXml(0, 120, 0, 120), va: 'top',
+      paras: pS('sig-nome', nomeRuns, 'center') +
+        pS('sig-funcao', runS(funcao), 'center') +
+        (mm.mat ? pS('sig-mat', runS(mm.mat), 'center') : '')
+    });
+  }).join('');
 
-  const wordHtml = `
-<html xmlns:o="urn:schemas-microsoft-com:office:office"
-      xmlns:w="urn:schemas-microsoft-com:office:word"
-      xmlns="http://www.w3.org/TR/REC-html40">
-<head>
-<meta charset="utf-8" />
-<title>Ata TAF</title>
-<!--[if gte mso 9]>
-<xml>
-  <w:WordDocument>
-    <w:View>Print</w:View>
-    <w:Zoom>100</w:Zoom>
-    <w:DoNotOptimizeForBrowser/>
-  </w:WordDocument>
-</xml>
-<![endif]-->
-<style>
-  @page Section1 {
-    size: 29.7cm 21.0cm;
-    mso-page-orientation: landscape;
-    margin: 1.2cm 1.0cm 1.2cm 1.0cm;
-  }
-  div.Section1 {
-    page: Section1;
-  }
-  body {
-    font-family: "Times New Roman", Times, serif;
-    font-size: 9pt;
-    color: #000000;
-    margin: 0;
-    padding: 0;
-  }
-  .doc-meta {
-    font-family: "Times New Roman", Times, serif;
-    color: #000000;
-    margin-bottom: 6pt;
-  }
-  .meta-line {
-    font-size: 9.5pt;
-    margin: 0 0 2pt 0;
-    line-height: 1.25;
-  }
-  .membros-bloco {
-    margin: 4pt 0 8pt 0;
-  }
-  .membro-line {
-    font-size: 9.5pt;
-    margin: 0 0 1.5pt 0;
-    line-height: 1.25;
-  }
-  .ata-main-title {
-    font-size: 10pt;
-    font-weight: bold;
-    text-align: center;
-    margin: 8pt 0 8pt 0;
-    letter-spacing: 0.2pt;
-  }
-  .sec-title {
-    font-family: "Times New Roman", Times, serif;
-    font-size: 10pt;
-    font-weight: bold;
-    text-align: left;
-    margin: 14pt 0 4pt 0;
-    text-transform: uppercase;
-  }
-  .sec-resultado {
-    margin: 6pt 0 4pt 0;
-  }
-  table.taf-tbl {
-    width: 100%;
-    border-collapse: collapse;
-    table-layout: fixed;
-    font-family: "Times New Roman", Times, serif;
-    font-size: 8.5pt;
-    color: #000000;
-  }
-  table.taf-tbl thead {
-    display: table-header-group;
-  }
-  table.taf-tbl tr {
-    page-break-inside: avoid;
-  }
-  table.taf-tbl th,
-  table.taf-tbl td {
-    border: 1px solid #000000;
-    padding: 3pt 4pt;
-    vertical-align: middle;
-    word-wrap: break-word;
-  }
-  table.taf-tbl th {
-    font-weight: bold;
-    text-align: center;
-    background-color: #ffffff;
-    line-height: 1.15;
-  }
-  table.taf-tbl td.l {
-    text-align: left;
-  }
-  table.taf-tbl td.c {
-    text-align: center;
-  }
-  .parecer-legenda {
-    margin: 8pt 0 6pt 0;
-    font-family: "Times New Roman", Times, serif;
-    font-size: 9.5pt;
-    color: #000000;
-  }
-  table.legenda-tbl {
-    border-collapse: collapse;
-    font-family: "Times New Roman", Times, serif;
-    font-size: 9.5pt;
-    color: #000000;
-  }
-  table.legenda-tbl td {
-    border: none;
-    padding: 1pt 4pt 1pt 0;
-    vertical-align: top;
-  }
-  table.legenda-tbl td.leg-label {
-    padding-right: 16pt;
-  }
-  table.legenda-tbl td.leg-val {
-    padding-left: 8pt;
-  }
-  .assinatura-bloco {
-    margin-top: 22pt;
-    page-break-inside: avoid;
-    font-family: "Times New Roman", Times, serif;
-    color: #000000;
-  }
-  .local-data-line {
-    font-size: 10pt;
-    text-align: right;
-    margin: 0 0 38pt 0;
-    padding-right: 12pt;
-  }
-  table.sig-tbl {
-    width: 100%;
-    border-collapse: collapse;
-    table-layout: fixed;
-    font-family: "Times New Roman", Times, serif;
-    color: #000000;
-  }
-  table.sig-tbl td.sig-col {
-    border: none;
-    text-align: center;
-    vertical-align: top;
-    padding: 0 6pt;
-  }
-  .sig-nome {
-    font-size: 9.5pt;
-    margin: 0 0 2pt 0;
-    line-height: 1.25;
-  }
-  .sig-funcao {
-    font-size: 9.5pt;
-    margin: 0 0 1pt 0;
-    line-height: 1.25;
-  }
-  .sig-mat {
-    font-size: 9.5pt;
-    margin: 0;
-    line-height: 1.25;
-  }
-</style>
-</head>
-<body>
-<div class="Section1">
-  ${topHeaderHtml}
-  <table class="taf-tbl">
-    <colgroup>
-      <col style="width:27%;" />
-      <col style="width:7.5%;" />
-      <col style="width:5%;" />
-      <col style="width:6.5%;" />
-      <col style="width:5.5%;" />
-      <col style="width:6.5%;" />
-      <col style="width:5.5%;" />
-      <col style="width:6.5%;" />
-      <col style="width:5.5%;" />
-      <col style="width:6.5%;" />
-      <col style="width:5.5%;" />
-      <col style="width:6%;" />
-      <col style="width:6.5%;" />
-    </colgroup>
-    <thead>
-      <tr>
-        <th rowspan="3">Posto / Grad. / Nome</th>
-        <th rowspan="3">Matrícula</th>
-        <th rowspan="3">Idade<br/>(anos)</th>
-        <th colspan="8">Exercícios</th>
-        <th rowspan="3">Total<br/>pontos</th>
-        <th rowspan="3">Parecer</th>
-      </tr>
-      <tr>
-        <th colspan="2">Flexão na Barra</th>
-        <th colspan="2">Flexão de Braço<br/>sobre o solo</th>
-        <th colspan="2">Abdominal<br/>Carl-up ou<br/>Remador</th>
-        <th colspan="2">Corrida<br/>(12 minutos)</th>
-      </tr>
-      <tr>
-        <th>Nº<br/>Repetições</th>
-        <th>Pontos</th>
-        <th>Nº<br/>Repetições</th>
-        <th>Pontos</th>
-        <th>Nº<br/>Repetições</th>
-        <th>Pontos</th>
-        <th>Percurso</th>
-        <th>Pontos</th>
-      </tr>
-    </thead>
-    <tbody>
-      ${avaliadosHtmlRows}
-    </tbody>
-  </table>
-  ${parecerLegendaHtml}
-  ${extraTablesHtml}
-  ${assinaturaBlocoHtml}
-</div>
-</body>
-</html>`;
+  const sigTableXml =
+    `<w:tbl><w:tblPr><w:tblW w:w="${PAGE_W}" w:type="dxa"/><w:tblLayout w:type="fixed"/>${cellMar15}${tblLook}</w:tblPr>` +
+    `<w:tblGrid>${sigGrid.map(w => `<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>` +
+    `<w:tr>${sigCells}</w:tr></w:tbl>`;
 
-  const blob = new Blob(['﻿', wordHtml], { type: 'application/msword;charset=utf-8' });
+  const bottomXml =
+    pS('local-data-line', runS(localDataLinha)) +
+    spacer(220, 22, true) +
+    spacer(220, 22, false) +
+    spacer(220, 22, true) +
+    sigTableXml +
+    '<w:p><w:pPr><w:rPr><w:rFonts w:eastAsia="Times New Roman"/></w:rPr></w:pPr></w:p>';
+
+  // parágrafos de separação entre tabelas (iguais ao modelo; o 2º é oculto)
+  const betweenXml =
+    '<w:p/>' +
+    '<w:p><w:pPr><w:rPr><w:rFonts w:eastAsia="Times New Roman"/><w:vanish/>' + COLOR + '<w:sz w:val="19"/><w:szCs w:val="19"/></w:rPr></w:pPr></w:p>';
+
+  const sectPr =
+    '<w:sectPr><w:pgSz w:w="16840" w:h="11907" w:orient="landscape"/>' +
+    '<w:pgMar w:top="680" w:right="567" w:bottom="680" w:left="567" w:header="708" w:footer="708" w:gutter="0"/>' +
+    '<w:cols w:space="708"/><w:docGrid w:linePitch="360"/></w:sectPr>';
+
+  const documentXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    `<w:document ${_DOCX_NS}><w:body>` +
+    topXml + mainTableXml + betweenXml + legendXml + extraXml + bottomXml + sectPr +
+    '</w:body></w:document>';
+
+  const blob = _zipStore([
+    { name: '[Content_Types].xml', data: _DOCX_CONTENT_TYPES },
+    { name: '_rels/.rels', data: _DOCX_RELS },
+    { name: 'word/document.xml', data: documentXml },
+    { name: 'word/_rels/document.xml.rels', data: _DOCX_DOC_RELS },
+    { name: 'word/styles.xml', data: _DOCX_STYLES },
+    { name: 'word/settings.xml', data: _DOCX_SETTINGS }
+  ]);
+
   const suffix = currentAtaId ? `_${currentAtaId}` : '';
-  downloadBlob(blob, `ATA_TAF${suffix}_${new Date().toISOString().slice(0, 10)}.doc`);
-  showToast('Documento Word (.doc) gerado no formato oficial da Ata!');
+  downloadBlob(blob, `ATA_TAF${suffix}_${new Date().toISOString().slice(0, 10)}.docx`);
+  showToast('Documento Word (.docx) gerado no formato oficial da Ata!');
 }
 function exportJSON() {
   if (records.length === 0) {
