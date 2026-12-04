@@ -995,7 +995,7 @@ function editRecord(id) {
   if (situacao === 'NAO_AVALIADO') {
     const selParecer = document.getElementById('parecer-nao-avaliado');
     if (selParecer) {
-      const validOpts = ['Disp. Esforço Físico', 'LTIP', 'Férias', 'Outros'];
+      const validOpts = ['DISP. ESFORÇO FÍSICO', 'LTIP', 'FÉRIAS', 'OUTROS'];
       selParecer.value = validOpts.includes(rec.parecerTipo) ? rec.parecerTipo : 'Disp. Esforço Físico';
     }
     const detEl = document.getElementById('parecer-outros-detalhe');
