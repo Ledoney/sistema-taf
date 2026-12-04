@@ -380,20 +380,21 @@ function setSituacaoTafSelecionada(val) {
 }
 
 function formatParecerNaoAvaliado(parecerTipo, parecerDetalhe) {
-  if (parecerTipo === 'Outros') {
-    const clean = String(parecerDetalhe || '').trim();
-    return clean || 'Outros';
+  const tipoUpper = String(parecerTipo || 'DISP. ESFORÇO FÍSICO').trim().toUpperCase();
+  if (tipoUpper === 'OUTROS') {
+    const clean = String(parecerDetalhe || '').trim().toUpperCase();
+    return clean || 'OUTROS';
   }
-  return parecerTipo || 'Disp. Esforço Físico';
+  return tipoUpper || 'DISP. ESFORÇO FÍSICO';
 }
 
 function onParecerNaoAvaliadoChange() {
-  const parecer = document.getElementById('parecer-nao-avaliado')?.value || 'Disp. Esforço Físico';
+  const parecer = (document.getElementById('parecer-nao-avaliado')?.value || 'DISP. ESFORÇO FÍSICO').toUpperCase();
   const wrap = document.getElementById('outros-especificar-wrap');
   if (wrap) {
-    wrap.classList.toggle('hidden', parecer !== 'Outros');
+    wrap.classList.toggle('hidden', parecer !== 'OUTROS');
   }
-  if (parecer !== 'Outros') {
+  if (parecer !== 'OUTROS') {
     const det = document.getElementById('parecer-outros-detalhe');
     if (det) det.value = '';
   }
@@ -1569,7 +1570,7 @@ function renderAusenciaSections() {
       const parecerVal = r.situacaoTaf === 'AUSENTE'
         ? 'AUSENTE'
         : (r.parecerTexto || formatParecerNaoAvaliado(r.parecerTipo, r.parecerDetalhe));
-      const col3 = escapeHtml(parecerVal);
+      const col3 = escapeHtml(String(parecerVal || '').toUpperCase());
       const obsLine = r.obs ? `<small class="blk">Obs.: ${escapeHtml(r.obs)}</small>` : '';
 
 const acts = isAtaEncerrada
