@@ -389,7 +389,7 @@ function formatParecerNaoAvaliado(parecerTipo, parecerDetalhe) {
 }
 
 function onParecerNaoAvaliadoChange() {
-  const parecer = (document.getElementById('parecer-nao-avaliado')?.value || 'DISP. ESFORÇO FÍSICO').toUpperCase();
+  const parecer = (document.getElementById('parecer-nao-avaliado')?.value || '').toUpperCase();
   const wrap = document.getElementById('outros-especificar-wrap');
   if (wrap) {
     wrap.classList.toggle('hidden', parecer !== 'OUTROS');
@@ -993,15 +993,28 @@ function editRecord(id) {
   const situacao = ['NAO_AVALIADO', 'AUSENTE'].includes(rec.situacaoTaf) ? rec.situacaoTaf : 'AVALIADO';
   setSituacaoTafSelecionada(situacao);
 
-  if (situacao === 'NAO_AVALIADO') {
-    const selParecer = document.getElementById('parecer-nao-avaliado');
-    if (selParecer) {
-      const validOpts = ['DISP. ESFORÇO FÍSICO', 'LTIP', 'FÉRIAS', 'OUTROS'];
-      selParecer.value = validOpts.includes(rec.parecerTipo) ? rec.parecerTipo : 'Disp. Esforço Físico';
-    }
-    const detEl = document.getElementById('parecer-outros-detalhe');
-    if (detEl) detEl.value = rec.parecerDetalhe || '';
+if (situacao === 'NAO_AVALIADO') {
+  const selParecer = document.getElementById('parecer-nao-avaliado');
+  const rawTipo = String(rec.parecerTipo || '').trim().toUpperCase();
+  const rawTexto = String(rec.parecerTexto || '').trim().toUpperCase();
+  const validOpts = ['DISP. ESFORÇO FÍSICO', 'LTIP', 'FÉRIAS', 'OUTROS'];
+
+  let escolhido = '';
+  if (validOpts.includes(rawTipo)) {
+    escolhido = rawTipo;
+  } else if (validOpts.includes(rawTexto)) {
+    escolhido = rawTexto;
+  } else if (rec.parecerDetalhe || rawTexto) {
+    escolhido = 'OUTROS';
   }
+
+  if (selParecer) selParecer.value = escolhido;
+
+  const detEl = document.getElementById('parecer-outros-detalhe');
+  if (detEl) {
+    detEl.value = rec.parecerDetalhe || (escolhido === 'OUTROS' ? rawTexto : '');
+  }
+}
 
   currentFaixaEtaria = rec.faixaEtaria || getAgeGroupFromAge(rec.idade);
   const badge = document.getElementById('faixa-auto-badge');
@@ -1090,7 +1103,7 @@ function resetForm(notify = false) {
 
   setSituacaoTafSelecionada('AVALIADO');
   const selParecer = document.getElementById('parecer-nao-avaliado');
-  if (selParecer) selParecer.value = 'Disp. Esforço Físico';
+  if (selParecer) selParecer.value = '';
   const detEl = document.getElementById('parecer-outros-detalhe');
   if (detEl) detEl.value = '';
   document.getElementById('outros-especificar-wrap')?.classList.add('hidden');
