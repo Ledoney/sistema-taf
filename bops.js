@@ -294,3 +294,36 @@ window.addEventListener('DOMContentLoaded', () => {
   atualizarPainel();
   iniciarFirestoreBops();
 });
+
+const STORAGE_KEY_ULTIMA_ATA = 'taf_ultima_ata_ativa_v1';
+
+function obterAtaIdAtual() {
+  try {
+    const params = new URLSearchParams(window.location.search || '');
+    const daUrl = (params.get('ata') || params.get('ataId') || params.get('id') || '').trim();
+    if (daUrl) {
+      localStorage.setItem(STORAGE_KEY_ULTIMA_ATA, daUrl);
+      return daUrl;
+    }
+    return (localStorage.getItem(STORAGE_KEY_ULTIMA_ATA) || '').trim();
+  } catch (e) {
+    return '';
+  }
+}
+
+function atualizarLinkVoltarAta() {
+  const ataId = obterAtaIdAtual();
+  if (!ataId) return;
+
+  const linkVoltar = document.querySelector('a.btn-primary[href*="taf.html"]');
+  if (linkVoltar) {
+    linkVoltar.href = `taf.html?ata=${encodeURIComponent(ataId)}`;
+  }
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  atualizarLinkVoltarAta();
+  carregarCacheLocal();
+  atualizarPainel();
+  iniciarFirestoreBops();
+});
