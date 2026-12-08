@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>Controle de Atas por BOp — BPMRv</title>
+  <link rel="icon" type="image/x-icon" href="BOp.ico" />
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="bops.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-icon">
+          <img src="BOp.ico" alt="BOp BPMRv" />
+        </div>
+        <div>
+          <h1>Controle de Recebimento de Atas — BPMRv</h1>
+          <p>Clique sobre uma Base Operacional para marcar ou desmarcar o envio da Ata do TAF</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button type="button" class="btn btn-outline" onclick="limparTodasMarcacoes()">
+          Desmarcar todas
+        </button>
+        <a href="taf.html" class="btn btn-primary">
+          <svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+          <span>Voltar para Ata do TAF</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Painel de Resumo / Progresso -->
+    <section class="summary-bar" aria-label="Resumo de entrega">
+      <div class="summary-info">
+        <span class="summary-label">Progresso de Entrega das Atas</span>
+        <div class="summary-numbers">
+          <strong id="contador-enviadas" class="num">0</strong>
+          <span>de <b id="contador-total" class="num">12</b> Bases Operacionais concluídas</span>
+        </div>
+      </div>
+
+      <div class="progress-wrapper">
+        <div class="progress-header">
+          <span id="status-texto">Aguardando envios</span>
+          <span id="percentual-texto" class="num">0%</span>
+        </div>
+        <div class="progress-track">
+          <div id="barra-progresso" class="progress-fill" style="width: 0%;"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Filtros rápidos -->
+    <div class="toolbar">
+      <div class="filter-pills" role="group" aria-label="Filtrar bases">
+        <button type="button" class="pill active" data-filter="ALL" onclick="filtrarBases('ALL', this)">Todas (12)</button>
+        <button type="button" class="pill" data-filter="ENVIADA" onclick="filtrarBases('ENVIADA', this)">Ata Enviada (<span id="pill-enviadas">0</span>)</button>
+        <button type="button" class="pill" data-filter="PENDENTE" onclick="filtrarBases('PENDENTE', this)">Pendentes (<span id="pill-pendentes">12</span>)</button>
+      </div>
+    </div>
+
+    <!-- Grid de Cards das BOps -->
+    <section id="bops-grid" class="bops-grid" aria-label="Bases Operacionais do BPMRv"></section>
+  </main>
+
+  <div id="toast" class="toast" aria-live="polite"></div>
+
+  <script src="bops.js"></script>
+</body>
+</html>
