@@ -101,11 +101,17 @@ let currentRefProtocol = 'Masculino';
 let pendingClearAll = false;
 let currentFaixaEtaria = 'Até 25';
 
+const STORAGE_KEY_ULTIMA_ATA = 'taf_ultima_ata_ativa_v1';
+
 function getAtaIdFromUrl() {
   try {
     const params = new URLSearchParams(window.location.search || '');
-    const raw = params.get('ata') || params.get('ataId') || params.get('id') || '';
-    return String(raw).trim();
+    const raw = String(params.get('ata') || params.get('ataId') || params.get('id') || '').trim();
+    if (raw) {
+      localStorage.setItem(STORAGE_KEY_ULTIMA_ATA, raw);
+      return raw;
+    }
+    return String(localStorage.getItem(STORAGE_KEY_ULTIMA_ATA) || '').trim();
   } catch (e) {
     return '';
   }
@@ -3058,6 +3064,11 @@ window.addEventListener('DOMContentLoaded', () => {
       el.addEventListener('input', checkLiveDuplicateWarning);
       el.addEventListener('change', checkLiveDuplicateWarning);
     }
+    if (currentAtaId) {
+  document.querySelectorAll('a[href="bops.html"]').forEach(a => {
+    a.href = `bops.html?ata=${encodeURIComponent(currentAtaId)}`;
+  });
+}
   });
 
   setupEnterFieldNavigation();
