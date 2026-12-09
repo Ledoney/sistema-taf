@@ -133,29 +133,60 @@ function formatarDataHoraAtual() {
   return `${data} às ${hora}`;
 }
 
+const timersDesmarcar = {};
+
+function cancelarConfirmacaoDesmarcar(id) {
+  if (timersDesmarcar[id]) {
+    clearTimeout(timersDesmarcar[id]);
+    delete timersDesmarcar[id];
+  }
+}
+
 function alternarMarcacaoCard(id) {
   const base = BASES_OPERACIONAIS.find(b => b.id === id);
   if (!base) return;
 
   const jaMarcada = Boolean(estadoBops[id]?.marcada);
 
-  if (jaMarcada) {
-    delete estadoBops[id];
-    salvarCacheLocal();
-    atualizarPainel();
-    salvarBopNoFirestore(base, false);
-    mostrarToast(`${base.nome}: marcação removida (Pendente).`);
-  } else {
+  // Se estiver pendente, marca na hora
+  if (!jaMarcada) {
+    cancelarConfirmacaoDesmarcar(id);
     const dataHora = formatarDataHoraAtual();
-    estadoBops[id] = {
-      marcada: true,
-      dataHora
-    };
+    estadoBops[id] = { marcada: true, dataHora };
     salvarCacheLocal();
     atualizarPainel();
     salvarBopNoFirestore(base, true, dataHora);
     mostrarToast(`${base.nome}: Ata marcada como enviada!`);
+    return;
   }
+
+  // Se já estiver marcada: 1º clique ativa janela de 3s; 2º clique dentro de 3s desmarca
+  if (!timersDesmarcar[id]) {
+    timersDesmarcar[id] = setTimeout(() => {
+      delete timersDesmarcar[id];
+      renderizarCards();
+    }, 3000);
+
+    renderizarCards();
+    mostrarToast(`Clique novamente em 3s para desmarcar ${base.nome}.`);
+
+    // Dispara a animação da barra de 3s logo após renderizar o card com 100%
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        const cardEl = document.querySelector(`[data-bop-id="${id}"] .desmarcar-progresso-bar`);
+        if (cardEl) cardEl.style.width = '0%';
+      });
+    });
+    return;
+  }
+
+  // Segundo clique dentro dos 3 segundos: confirma desmarcação
+  cancelarConfirmacaoDesmarcar(id);
+  delete estadoBops[id];
+  salvarCacheLocal();
+  atualizarPainel();
+  salvarBopNoFirestore(base, false);
+  mostrarToast(`${base.nome}: marcação removida (Pendente).`);
 }
 
 async function limparTodasMarcacoes() {
@@ -223,6 +254,7 @@ function renderizarCards() {
   grid.innerHTML = listaFiltrada.map((base) => {
     const info = estadoBops[base.id];
     const marcada = Boolean(info?.marcada);
+    const confirmando = marcada && Boolean(timersDesmarcar[base.id]);
     const indiceOriginal = BASES_OPERACIONAIS.findIndex(b => b.id === base.id) + 1;
     const codigo = `BPMRv · ${String(indiceOriginal).padStart(2, '0')}`;
 
@@ -237,7 +269,8 @@ function renderizarCards() {
 
     return `
       <article
-        class="bop-card ${marcada ? 'marcada' : ''}"
+        class="bop-card ${marcada ? 'marcada' : ''} ${confirmando ? 'confirmando-desmarcar' : ''}"
+        data-bop-id="${base.id}"
         role="button"
         tabindex="0"
         aria-pressed="${marcada}"
@@ -260,6 +293,7 @@ function renderizarCards() {
           <h2 class="bop-title">${base.nome}</h2>
           <p class="bop-subtitle">${base.unidade}</p>
           <p class="card-recebido-em">${textoRecebidoMobile}</p>
+          <span class="desmarcar-aviso">Clique novamente em 3s para desmarcar</span>
         </div>
 
         <div class="card-divider"></div>
@@ -267,6 +301,10 @@ function renderizarCards() {
         <div class="card-footer-info">
           ${rodapePrincipal}
           <span class="card-footer-date">${rodapeData}</span>
+        </div>
+
+        <div class="desmarcar-progresso-wrap" aria-hidden="true">
+          <div class="desmarcar-progresso-bar" style="width: 100%;"></div>
         </div>
       </article>
     `;
