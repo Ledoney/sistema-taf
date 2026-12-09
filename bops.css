@@ -1,5 +1,5 @@
 :root {
-  --bg: #eef2f6;
+  --bg: #f9fcff;
   --surface: #ffffff;
   --navy: #0f172a;
   --navy-light: #1e293b;
@@ -11,7 +11,7 @@
   --blue-accent: #0284c7;
   --emerald: #10b981;
   --emerald-dark: #047857;
-  --emerald-bg: #ecfdf5;
+  --emerald-bg: #dffff0;
   --emerald-border: #34d399;
 }
 
@@ -417,7 +417,7 @@ body {
 
 .bop-card.marcada .status-badge {
   background: #d1fae5;
-  color: #065f46;
+  color: #045a42;
   border-color: #6ee7b7;
 }
 
@@ -428,7 +428,7 @@ body {
 }
 
 .bop-card.marcada .icon-circle {
-  background: #10b981;
+  background: #3eebb1;
   border-color: #059669;
   box-shadow: 0 4px 12px rgba(16, 185, 129, 0.28);
 }
