@@ -452,7 +452,7 @@ async function salvarPolicial(event) {
         }
 
         setTimeout(() => {
-          window.location.href = './';
+          window.location.href = './taf.html';
         }, 900);
       } catch (err) {
         console.error('Erro ao salvar policial:', err);
@@ -489,7 +489,7 @@ async function salvarPolicial(event) {
         salvarCacheLocal();
         mostrarToast('Policial removido! Retornando ao Sistema TAF...');
         setTimeout(() => {
-          window.location.href = './';
+          window.location.href = './taf.html';
         }, 900);
       } catch (err) {
         console.error('Erro ao excluir policial:', err);
