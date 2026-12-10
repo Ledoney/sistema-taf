@@ -121,18 +121,6 @@ function getScopedStorageKey(baseKey) {
   return currentAtaId ? `${baseKey}__ata_${currentAtaId}` : baseKey;
 }
 
-function normalizeAtaStatus(rawStatus) {
-  const val = String(rawStatus || '')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toUpperCase()
-    .trim();
-  if (['ENCERRADA', 'ENCERRADO', 'FECHADA', 'FECHADO', 'CONCLUIDA', 'CONCLUIDO', 'LOCKED', 'CLOSED'].includes(val)) {
-    return 'ENCERRADA';
-  }
-  return 'ABERTA';
-}
-
 function updateAtaLockState(status) {
   const normalized = normalizeAtaStatus(status, currentAtaDoc);
   isAtaEncerrada = normalized === 'ENCERRADA';
@@ -427,7 +415,8 @@ function onSituacaoTafChange() {
 function readFormValues() {
   const situacaoTaf = getSituacaoTafSelecionada();
   const parecerTipo = document.getElementById('parecer-nao-avaliado')?.value || 'Disp. Esforço Físico';
-  const parecerDetalhe = document.getElementById('parecer-outros-detalhe')?.value.trim() || '';
+  const rawDetalhe = document.getElementById('parecer-outros-detalhe')?.value.trim() || '';
+  const parecerDetalhe = rawDetalhe.toUpperCase() === 'OUTROS' ? '' : rawDetalhe;
   const parecerTexto = situacaoTaf === 'AUSENTE'
     ? 'AUSENTE'
     : situacaoTaf === 'NAO_AVALIADO'
@@ -451,6 +440,8 @@ function readFormValues() {
   const modDesejada = modRadio ? modRadio.value : 'barra';
   const modalidadeBraco = resolveModalidadeBraco(sexo, currentFaixaEtaria, modDesejada);
 
+  const isOutros = situacaoTaf === 'NAO_AVALIADO' && String(parecerTipo).toUpperCase() === 'OUTROS';
+
   return {
     id: document.getElementById('edit-id').value.trim(),
     posto: document.getElementById('militar-posto').value.trim(),
@@ -458,7 +449,7 @@ function readFormValues() {
     re: document.getElementById('militar-re').value.trim(),
     situacaoTaf,
     parecerTipo: situacaoTaf === 'NAO_AVALIADO' ? parecerTipo : '',
-    parecerDetalhe: situacaoTaf === 'NAO_AVALIADO' && parecerTipo === 'Outros' ? parecerDetalhe : '',
+    parecerDetalhe: isOutros ? parecerDetalhe : '',
     parecerTexto,
     idade,
     sexo,
@@ -1000,27 +991,29 @@ function editRecord(id) {
   setSituacaoTafSelecionada(situacao);
 
 if (situacao === 'NAO_AVALIADO') {
-  const selParecer = document.getElementById('parecer-nao-avaliado');
-  const rawTipo = String(rec.parecerTipo || '').trim().toUpperCase();
-  const rawTexto = String(rec.parecerTexto || '').trim().toUpperCase();
-  const validOpts = ['DISP. ESFORÇO FÍSICO', 'LTIP', 'FÉRIAS', 'OUTROS'];
+    const selParecer = document.getElementById('parecer-nao-avaliado');
+    const rawTipo = String(rec.parecerTipo || '').trim().toUpperCase();
+    const rawTexto = String(rec.parecerTexto || '').trim().toUpperCase();
+    const validOpts = ['DISP. ESFORÇO FÍSICO', 'LTIP', 'FÉRIAS', 'OUTROS'];
 
-  let escolhido = '';
-  if (validOpts.includes(rawTipo)) {
-    escolhido = rawTipo;
-  } else if (validOpts.includes(rawTexto)) {
-    escolhido = rawTexto;
-  } else if (rec.parecerDetalhe || rawTexto) {
-    escolhido = 'OUTROS';
+    let escolhido = '';
+    if (validOpts.includes(rawTipo)) {
+      escolhido = rawTipo;
+    } else if (validOpts.includes(rawTexto)) {
+      escolhido = rawTexto;
+    } else if (rec.parecerDetalhe || rawTexto) {
+      escolhido = 'OUTROS';
+    }
+
+    if (selParecer) selParecer.value = escolhido;
+
+    const detEl = document.getElementById('parecer-outros-detalhe');
+    if (detEl) {
+      const detalheLimpo = String(rec.parecerDetalhe || '').trim();
+      const candidatoDetalhe = detalheLimpo || (escolhido === 'OUTROS' ? rawTexto : '');
+      detEl.value = candidatoDetalhe.toUpperCase() === 'OUTROS' ? '' : candidatoDetalhe;
+    }
   }
-
-  if (selParecer) selParecer.value = escolhido;
-
-  const detEl = document.getElementById('parecer-outros-detalhe');
-  if (detEl) {
-    detEl.value = rec.parecerDetalhe || (escolhido === 'OUTROS' ? rawTexto : '');
-  }
-}
 
   currentFaixaEtaria = rec.faixaEtaria || getAgeGroupFromAge(rec.idade);
   const badge = document.getElementById('faixa-auto-badge');
@@ -1462,6 +1455,39 @@ function sortRecordsBySeniority() {
   records.sort(compareRecordsBySeniority);
 }
 
+function getMilitaresSemSituacao() {
+  const efetivoOrdenado = sortEfetivoBySeniority(efetivoList);
+  if (!efetivoOrdenado.length) return [];
+
+  const matsLancadas = new Set();
+  const nomesLancados = [];
+
+  for (const r of records) {
+    const matDigits = String(r.re || r.mat || '').replace(/\D+/g, '');
+    const matRaw = String(r.re || r.mat || '').trim().toLowerCase();
+    if (matDigits) matsLancadas.add(matDigits);
+    if (matRaw) matsLancadas.add(matRaw);
+
+    const nomeNorm = cleanNameForDup(r.nome || '');
+    if (nomeNorm) nomesLancados.push(nomeNorm);
+  }
+
+  return efetivoOrdenado.filter((p) => {
+    const pMatDigits = String(p.matricula || '').replace(/\D+/g, '');
+    const pMatRaw = String(p.matricula || '').trim().toLowerCase();
+    if ((pMatDigits && matsLancadas.has(pMatDigits)) || (pMatRaw && matsLancadas.has(pMatRaw))) {
+      return false;
+    }
+
+    const pNomeNorm = cleanNameForDup(p.nome || '');
+    if (pNomeNorm && nomesLancados.some((n) => namesMatchStrict(pNomeNorm, n))) {
+      return false;
+    }
+
+    return true;
+  });
+}
+
 function renderKPIs() {
   const avaliados = getAvaliadosRecords();
   const total = avaliados.length;
@@ -1476,6 +1502,22 @@ function renderKPIs() {
   document.getElementById('kpi-avg-media').textContent = String(naoAvalCount + ausentesCount);
   document.getElementById('kpi-max-name').textContent =
     `${naoAvalCount} Não aval. · ${ausentesCount} ${ausentesCount === 1 ? 'Ausente' : 'Ausentes'}`;
+
+  // 5º Cartão: Sem situação / Pendentes em relação ao efetivo total
+  const totalEfetivo = Array.isArray(efetivoList) ? efetivoList.length : 0;
+  const pendentesLista = getMilitaresSemSituacao();
+  const pendentesCount = pendentesLista.length;
+  const definidosNoEfetivo = Math.max(0, totalEfetivo - pendentesCount);
+  const pctConcluido = totalEfetivo > 0 ? (definidosNoEfetivo / totalEfetivo) * 100 : 0;
+
+  const kpiPendEl = document.getElementById('kpi-pendentes');
+  const kpiPendSubEl = document.getElementById('kpi-pendentes-sub');
+  if (kpiPendEl) kpiPendEl.textContent = String(pendentesCount);
+  if (kpiPendSubEl) {
+    kpiPendSubEl.textContent = totalEfetivo > 0
+      ? `${formatPt(pctConcluido, 1)}% concluído · ${definidosNoEfetivo}/${totalEfetivo} lançados`
+      : 'Carregando efetivo...';
+  }
 
   if (total === 0) {
     document.getElementById('kpi-aptos').textContent = '0';
@@ -1644,12 +1686,13 @@ const VIEWS = ['lancar', 'ata', 'tabelas'];
 function switchView(name) {
   if (!VIEWS.includes(name)) name = 'lancar';
   VIEWS.forEach(v => {
-    document.getElementById('view-' + v).classList.toggle('on', v === name);
+    const viewEl = document.getElementById('view-' + v);
+    if (viewEl) viewEl.classList.toggle('on', v === name);
     document.querySelectorAll(`[data-tab="${v}"]`).forEach(b => b.classList.toggle('on', v === name));
   });
   if (name === 'tabelas') renderReferenceTable();
   window.scrollTo({ top: 0 });
-  updateTopoAtaButton();
+  if (typeof updateTopoAtaButton === 'function') updateTopoAtaButton();
 }
 
 function setReferenceProtocol(protocol) {
@@ -2673,6 +2716,7 @@ async function loadEfetivoFromFirestore() {
         snap.docs.map(d => ({ id: d.id, ...d.data() }))
       );
       saveEfetivoCache();
+      renderKPIs();
     }
   } catch (err) {
     console.warn('Erro ao carregar efetivo do Firestore:', err);
@@ -3037,6 +3081,10 @@ function updateTopoAtaButton() {
   btn.classList.toggle('visivel', shouldShow);
 }
 
+function scrollToTopoAta() {
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
 window.addEventListener('scroll', updateTopoAtaButton, { passive: true });
 
 function getInitialViewFromUrl() {
@@ -3220,4 +3268,316 @@ function normalizeAtaStatus(rawStatus, docData = null) {
     return 'ENCERRADA';
   }
   return 'ABERTA';
+}
+
+/**
+ * ============================================================================
+ * MODAL DE MILITARES SEM SITUAÇÃO DEFINIDA + PDF + DEFINIR TODOS AUSENTES
+ * ============================================================================
+ */
+let pendingConfirmAllAusentes = false;
+let pendingConfirmAllAusentesTimer = null;
+
+function resetConfirmDefinirTodosAusentes() {
+  pendingConfirmAllAusentes = false;
+  clearTimeout(pendingConfirmAllAusentesTimer);
+  const btn = document.getElementById('btn-definir-todos-ausentes');
+  if (btn) {
+    btn.className = 'btn danger';
+    btn.textContent = 'Definir todos como Ausentes';
+    btn.disabled = isAtaEncerrada || getMilitaresSemSituacao().length === 0;
+  }
+}
+
+function openPendentesModal() {
+  const modal = document.getElementById('pendentes-modal');
+  if (!modal) return;
+  const searchInput = document.getElementById('pendentes-search-input');
+  if (searchInput) searchInput.value = '';
+  resetConfirmDefinirTodosAusentes();
+  renderPendentesModalList();
+  modal.classList.remove('hidden');
+  modal.classList.add('flex');
+}
+
+function closePendentesModal() {
+  resetConfirmDefinirTodosAusentes();
+  const modal = document.getElementById('pendentes-modal');
+  if (!modal) return;
+  modal.classList.add('hidden');
+  modal.classList.remove('flex');
+}
+
+function handlePendentesModalBackdropClick(event) {
+  if (event.target && event.target.id === 'pendentes-modal') {
+    closePendentesModal();
+  }
+}
+
+function renderPendentesModalList() {
+  const pendentes = getMilitaresSemSituacao();
+  const totalEfetivo = Array.isArray(efetivoList) ? efetivoList.length : 0;
+  const q = normalizeText(document.getElementById('pendentes-search-input')?.value || '');
+
+  const filtrados = pendentes.filter((p) => {
+    if (!q) return true;
+    return normalizeText(
+      `${p.postoGraduacao || ''} ${p.graduacaoRaw || ''} ${p.nome || ''} ${p.nomeGuerra || ''} ${p.matricula || ''}`
+    ).includes(q);
+  });
+
+  const subEl = document.getElementById('pendentes-modal-subtitle');
+  if (subEl) {
+    subEl.textContent = `${pendentes.length} de ${totalEfetivo} militar(es) do efetivo ainda sem situação definida nesta Ata.`;
+  }
+
+  const btnPdf = document.getElementById('btn-pdf-pendentes');
+  if (btnPdf) btnPdf.disabled = pendentes.length === 0;
+
+  const btnAus = document.getElementById('btn-definir-todos-ausentes');
+  if (btnAus && !pendingConfirmAllAusentes) {
+    btnAus.disabled = isAtaEncerrada || pendentes.length === 0;
+  }
+
+  const listEl = document.getElementById('pendentes-modal-list');
+  if (!listEl) return;
+
+  if (!filtrados.length) {
+    listEl.innerHTML = `<p class="empty">${pendentes.length === 0
+      ? 'Todos os militares do efetivo já possuem situação definida nesta Ata.'
+      : 'Nenhum militar pendente encontrado com o filtro informado.'}</p>`;
+    return;
+  }
+
+  listEl.innerHTML = filtrados.map((p, idx) => {
+    const posto = escapeHtml(p.postoGraduacao || p.graduacaoRaw || '');
+    const nome = escapeHtml(p.nome || '');
+    const mat = escapeHtml(p.matricula || '—');
+    const sexo = escapeHtml(p.sexo || '-');
+    const ord = String(idx + 1).padStart(2, '0');
+
+    return `
+      <div class="pend-item">
+        <div class="pend-item-left">
+          <span class="num mut">${ord}</span>
+          <div class="pend-item-info">
+            <b>${posto ? posto + ' ' : ''}${nome}</b>
+            <small>Mat. ${mat} · ${sexo}</small>
+          </div>
+        </div>
+        <span class="chip amber">Sem situação</span>
+      </div>`;
+  }).join('');
+}
+
+function abrirJanelaRelatorioPdf(tituloDocumento, listaMilitares) {
+  const agora = new Date();
+  const dataHoraStr = `${agora.toLocaleDateString('pt-BR')} às ${agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
+  const om = getElValueSafe('ata-om', '').trim() || String(currentAtaDoc?.om || '').trim() || UNIDADE_PADRAO_ATA;
+  const ataLabel = currentAtaDoc?.titulo || currentAtaDoc?.nome || currentAtaDoc?.numero || currentAtaDoc?.periodo ||
+    (currentAtaId ? `Ata ${currentAtaId}` : 'Ata Atual');
+
+  const linhasHtml = listaMilitares.map((m, idx) => {
+    const posto = escapeHtml(m.postoGraduacao || m.posto || m.graduacaoRaw || '');
+    const nome = escapeHtml((m.nome || '').toUpperCase());
+    const mat = escapeHtml((m.matricula || m.re || m.mat || '—').trim());
+    const sexo = escapeHtml(m.sexo || '—');
+    return `
+      <tr>
+        <td class="c">${String(idx + 1).padStart(2, '0')}</td>
+        <td><b>${posto ? posto + ' ' : ''}${nome}</b></td>
+        <td class="c">${mat}</td>
+        <td class="c">${sexo}</td>
+      </tr>`;
+  }).join('');
+
+  const html = `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<title>${escapeHtml(tituloDocumento)}</title>
+<style>
+  @page { size: A4; margin: 14mm 12mm; }
+  * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { margin: 0; font-family: Arial, Helvetica, sans-serif; color: #0f172a; font-size: 11px; line-height: 1.4; }
+  .top-bar { height: 5px; background: linear-gradient(90deg, #0f172a 0 82%, #10b981 82% 100%); margin-bottom: 12px; }
+  .om { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: #047857; margin: 0 0 4px; }
+  h1 { font-size: 18px; font-weight: 800; margin: 0 0 6px; color: #0f172a; }
+  .meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding: 8px 10px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 4px; margin-bottom: 14px; font-size: 10.5px; }
+  table { width: 100%; border-collapse: collapse; }
+  th { background: #0f172a; color: #ffffff; text-transform: uppercase; font-size: 9px; letter-spacing: 0.06em; padding: 7px 8px; text-align: left; }
+  td { padding: 6px 8px; border-bottom: 1px solid #cbd5e1; font-size: 10.5px; }
+  tr:nth-child(even) td { background: #f8fafc; }
+  .c { text-align: center; }
+  .foot { margin-top: 14px; font-size: 9.5px; color: #475569; text-align: right; }
+</style>
+</head>
+<body>
+  <div class="top-bar"></div>
+  <p class="om">${escapeHtml(om)}</p>
+  <h1>${escapeHtml(tituloDocumento)}</h1>
+  <div class="meta">
+    <span><strong>Referência:</strong> ${escapeHtml(ataLabel)}</span>
+    <span><strong>Total listado:</strong> ${listaMilitares.length} policial(is)</span>
+    <span><strong>Gerado em:</strong> ${escapeHtml(dataHoraStr)}</span>
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <th class="c" style="width:48px">Ord</th>
+        <th>Posto / Grad. e Nome completo</th>
+        <th class="c" style="width:120px">Matrícula</th>
+        <th class="c" style="width:110px">Sexo</th>
+      </tr>
+    </thead>
+    <tbody>${linhasHtml}</tbody>
+  </table>
+  <p class="foot">Documento emitido pelo Sistema ATA TAF em ${escapeHtml(dataHoraStr)}.</p>
+</body>
+</html>`;
+
+  const oldFrame = document.getElementById('pdf-print-iframe');
+  if (oldFrame) oldFrame.remove();
+
+  const iframe = document.createElement('iframe');
+  iframe.id = 'pdf-print-iframe';
+  iframe.style.position = 'fixed';
+  iframe.style.right = '0';
+  iframe.style.bottom = '0';
+  iframe.style.width = '0';
+  iframe.style.height = '0';
+  iframe.style.border = '0';
+  iframe.style.opacity = '0';
+  iframe.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(iframe);
+
+  const docFrame = iframe.contentWindow.document;
+  docFrame.open();
+  docFrame.write(html);
+  docFrame.close();
+
+  setTimeout(() => {
+    try {
+      iframe.contentWindow.focus();
+      iframe.contentWindow.print();
+    } catch (err) {
+      console.warn('Falha ao acionar impressão no iframe:', err);
+      showToast('Não foi possível abrir o diálogo de impressão/PDF.', 'error');
+    }
+    setTimeout(() => {
+      if (iframe && iframe.parentNode) iframe.remove();
+    }, 2000);
+  }, 200);
+}
+
+function exportarPdfPendentes() {
+  const pendentes = getMilitaresSemSituacao();
+  if (!pendentes.length) {
+    showToast('Não há policiais sem situação definida para gerar PDF.', 'info');
+    return;
+  }
+  abrirJanelaRelatorioPdf('POLICIAIS SEM SITUAÇÃO DEFINIDA NO TAF', pendentes);
+}
+
+function requestDefinirTodosAusentes() {
+  if (!guardAtaWrite('definir policiais como ausentes')) return;
+
+  const pendentes = getMilitaresSemSituacao();
+  if (!pendentes.length) {
+    showToast('Não há policiais sem situação definida nesta Ata.', 'info');
+    return;
+  }
+
+  const btn = document.getElementById('btn-definir-todos-ausentes');
+
+  // 1º clique: pede confirmação dupla no próprio botão
+  if (!pendingConfirmAllAusentes) {
+    pendingConfirmAllAusentes = true;
+    clearTimeout(pendingConfirmAllAusentesTimer);
+
+    if (btn) {
+      btn.className = 'btn dsolid';
+      btn.textContent = `Confirmar: definir ${pendentes.length} como Ausentes?`;
+    }
+    showToast(`Clique novamente em até 5 segundos para confirmar a inclusão de ${pendentes.length} policial(is) como AUSENTES.`, 'error');
+
+    pendingConfirmAllAusentesTimer = setTimeout(() => {
+      resetConfirmDefinirTodosAusentes();
+    }, 5000);
+    return;
+  }
+
+  // 2º clique: executa a definição em lote e gera o PDF automaticamente
+  resetConfirmDefinirTodosAusentes();
+  executarDefinirTodosAusentes(pendentes);
+}
+
+async function executarDefinirTodosAusentes(listaPendentes) {
+  if (!guardAtaWrite('definir policiais como ausentes')) return;
+
+  const nowIso = new Date().toISOString();
+  const novosRegistros = [];
+
+  for (let i = 0; i < listaPendentes.length; i++) {
+    const p = listaPendentes[i];
+    const matVal = String(p.matricula || '').trim();
+    const idadeCalc = calcularIdadeEfetivo(p);
+
+    const novoRec = {
+      id: `taf_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 6)}`,
+      ataId: currentAtaId || '',
+      posto: String(p.postoGraduacao || p.graduacaoRaw || '').trim(),
+      nome: String(p.nome || '').trim(),
+      re: matVal,
+      mat: matVal,
+      situacaoTaf: 'AUSENTE',
+      parecerTipo: 'AUSENTE',
+      parecerDetalhe: '',
+      parecerTexto: 'AUSENTE',
+      idade: idadeCalc,
+      sexo: p.sexo === 'Feminino' ? 'Feminino' : 'Masculino',
+      faixaEtaria: '',
+      modalidadeBraco: '',
+      bracoValor: null,
+      abdominal: null,
+      corrida: null,
+      obs: '',
+      somaNotas: 0,
+      mediaFinal: 0,
+      isApto: false,
+      statusLabel: 'AUSENTE',
+      pontuacoes: { braco: 0, abdominal: 0, corrida: 0 },
+      createdAt: nowIso,
+      updatedAt: nowIso
+    };
+
+    records.push(novoRec);
+    novosRegistros.push(novoRec);
+  }
+
+  sortRecordsBySeniority();
+  saveRecords();
+  renderAll();
+  closePendentesModal();
+
+  // Sincroniza em lote no Firestore se estiver conectado
+  if (firebaseConnected && dbFirestore && !isAtaEncerrada && novosRegistros.length > 0) {
+    try {
+      const batch = dbFirestore.batch();
+      for (const rec of novosRegistros) {
+        batch.set(dbFirestore.collection(ATA_COLLECTION_NAME).doc(rec.id), {
+          ...rec,
+          ataId: currentAtaId || rec.ataId || ''
+        });
+      }
+      await batch.commit();
+    } catch (err) {
+      console.warn('Erro ao sincronizar lote de ausentes no Firestore:', err);
+    }
+  }
+
+  showToast(`${novosRegistros.length} policial(is) definidos como AUSENTES na Ata!`);
+
+  // Gera automaticamente o PDF com data e hora atual
+  abrirJanelaRelatorioPdf('POLICIAIS DEFINIDOS COMO AUSENTES NO TAF', listaPendentes);
 }
