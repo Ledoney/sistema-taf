@@ -2166,3 +2166,92 @@ body.is-ata-locked #btn-submit {
   display: block;
   margin-top: 2px;
 }
+
+/* ============================================================================
+   AJUSTE FINO MOBILE — MODAL "POLICIAIS SEM SITUAÇÃO DEFINIDA NO TAF"
+   ============================================================================ */
+
+#pendentes-modal .pend-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+#pendentes-modal .pend-item-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+#pendentes-modal .pend-item-info {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Selo em linha única e perfeitamente centralizado */
+#pendentes-modal .pend-item .chip {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  text-align: center !important;
+  white-space: nowrap !important;
+  flex: 0 0 auto !important;
+  width: auto !important;
+  min-width: 98px;
+  padding: 5px 11px !important;
+  line-height: 1.15 !important;
+  align-self: center;
+}
+
+@media (max-width: 640px) {
+  #pendentes-modal .pend-item {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+
+  #pendentes-modal .pend-item .chip {
+    min-width: 90px;
+    font-size: 11px;
+    padding: 5px 9px !important;
+  }
+
+  /* Contêiner dos botões no rodapé: largura total e grid 2 colunas */
+  #pendentes-modal .modal-footer,
+  #pendentes-modal .modal-foot,
+  #pendentes-modal .pendentes-footer,
+  #pendentes-modal footer,
+  #pendentes-modal [class*="foot"],
+  #pendentes-modal > div > div:last-child:has(button) {
+    display: grid !important;
+    grid-template-columns: 1fr 1fr !important;
+    gap: 8px !important;
+    width: 100% !important;
+    justify-content: stretch !important;
+  }
+
+  #pendentes-modal .modal-footer .btn,
+  #pendentes-modal .modal-foot .btn,
+  #pendentes-modal .pendentes-footer .btn,
+  #pendentes-modal footer .btn,
+  #pendentes-modal [class*="foot"] .btn,
+  #pendentes-modal > div > div:last-child:has(button) > button {
+    width: 100% !important;
+    min-height: 40px;
+    margin: 0 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    text-align: center !important;
+    font-size: 12px;
+    line-height: 1.2;
+  }
+
+  /* Botão principal no topo ocupando as 2 colunas */
+  #btn-definir-todos-ausentes {
+    grid-column: 1 / -1 !important;
+    order: -1;
+  }
+}
