@@ -182,16 +182,21 @@
 <!-- ATA -->
 <div id="view-ata" class="view">
   <section class="sum noprint" aria-label="Resumo">
-    <div><span>Avaliados</span><b id="kpi-total" class="num">0</b><span id="kpi-breakdown">0 Masc · 0 Fem</span></div>
-    <div><span>Aptos(as)</span><b id="kpi-aptos" class="num okt">0</b><span id="kpi-aptos-pct">0,0% de aprovação</span></div>
-    <div><span>Inaptos(as)</span><b id="kpi-inaptos" class="num not">0</b><span id="kpi-inaptos-pct">0,0% do efetivo</span></div>
-    <button type="button" class="kpi-btn" onclick="scrollToNaoAvaliados()" title="Ir para 2. Não avaliados">
-      <span>Não avaliados / Ausentes</span>
-      <b id="kpi-avg-media" class="num">0</b>
-      <span id="kpi-max-name">0 Não aval. · 0 Ausentes</span>
-    </button>
-    <div class="pbar" title="Proporção de aptos"><i id="kpi-bar"></i></div>
-  </section>
+      <div><span>Avaliados</span><b id="kpi-total" class="num">0</b><span id="kpi-breakdown">0 Masc · 0 Fem</span></div>
+      <div><span>Aptos(as)</span><b id="kpi-aptos" class="num okt">0</b><span id="kpi-aptos-pct">0,0% de aprovação</span></div>
+      <div><span>Inaptos(as)</span><b id="kpi-inaptos" class="num not">0</b><span id="kpi-inaptos-pct">0,0% do efetivo</span></div>
+      <button type="button" class="kpi-btn" onclick="scrollToNaoAvaliados()" title="Ir para 2. Não avaliados">
+        <span>Não avaliados / Ausentes</span>
+        <b id="kpi-avg-media" class="num">0</b>
+        <span id="kpi-max-name">0 Não aval. · 0 Ausentes</span>
+      </button>
+      <button type="button" class="kpi-btn kpi-pendentes" onclick="openPendentesModal()" title="Ver militares sem situação definida no TAF">
+        <span>Sem situação / Pendentes</span>
+        <b id="kpi-pendentes" class="num">0</b>
+        <span id="kpi-pendentes-sub">0,0% concluído · 0/0 lançados</span>
+      </button>
+      <div class="pbar" title="Proporção de aptos"><i id="kpi-bar"></i></div>
+    </section>
 
   <section class="panel">
     <div class="head noprint"><div><h2>Relação nominal (Avaliados)</h2><p id="records-count">0 de 0</p></div>
@@ -340,6 +345,35 @@
     <footer><button type="button" class="btn" onclick="closeDuplicateConfirmModal()">Cancelar</button><button type="button" class="btn" onclick="confirmDuplicateKeepBoth()">Manter os dois</button><button type="button" class="btn y" onclick="confirmDuplicateOverwrite()">Substituir o existente</button></footer>
   </div>
 </div>
+
+<!-- Modal: Militares sem situação definida no TAF -->
+<div id="pendentes-modal" class="modal noprint" role="dialog" aria-modal="true" aria-labelledby="pendentes-modal-title" onclick="handlePendentesModalBackdropClick(event)">
+  <div class="sheet">
+    <header>
+      <div>
+        <h2 id="pendentes-modal-title">Policiais sem situação definida no TAF</h2>
+        <p id="pendentes-modal-subtitle">0 militar(es) do efetivo ainda sem lançamento nesta Ata.</p>
+      </div>
+      <button type="button" class="x" onclick="closePendentesModal()" aria-label="Fechar">
+        <svg viewBox="0 0 24 24"><path d="M6 18L18 6M6 6l12 12"/></svg>
+      </button>
+    </header>
+    <div class="body pendentes-modal-header">
+      <input type="search" id="pendentes-search-input" class="in" oninput="renderPendentesModalList()" placeholder="Filtrar pendentes por nome, posto ou matrícula" aria-label="Filtrar pendentes" />
+    </div>
+    <div id="pendentes-modal-list"></div>
+    <footer>
+      <button type="button" class="btn" onclick="closePendentesModal()">Fechar</button>
+      <button type="button" id="btn-pdf-pendentes" class="btn" style="background:#eff6ff;border-color:#93c5fd;color:#1e3a8a;font-weight:700;" onclick="exportarPdfPendentes()">
+        Gerar PDF da lista
+      </button>
+      <button type="button" id="btn-definir-todos-ausentes" class="btn danger" onclick="requestDefinirTodosAusentes()">
+        Definir todos como Ausentes
+      </button>
+    </footer>
+  </div>
+</div>
+
 </body>
   <script src="script.js"></script>
 </html>
