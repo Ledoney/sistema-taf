@@ -2080,3 +2080,89 @@ body.is-ata-locked #btn-submit {
     font-size: 12px;
   }
 }
+
+/* 5º Cartão KPI (Sem situação / Pendentes) e Modal de Pendentes */
+.sum .kpi-btn.kpi-pendentes {
+  grid-column: 1 / -1;
+}
+
+.sum .kpi-btn.kpi-pendentes b {
+  color: #b45309;
+}
+
+@media (min-width: 640px) and (max-width: 959px) {
+  .sum {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .sum .kpi-btn.kpi-pendentes {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (min-width: 960px) {
+  .sum {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .sum .kpi-btn.kpi-pendentes {
+    grid-column: auto;
+  }
+  .sum > div,
+  .sum .kpi-btn {
+    padding: 13px 12px;
+  }
+}
+
+.sheet .body.pendentes-modal-header {
+  flex-shrink: 0;
+  overflow: visible;
+  padding-bottom: 10px;
+}
+
+.sheet .body.pendentes-modal-header .in {
+  min-height: 44px;
+  height: 44px;
+}
+
+#pendentes-modal-list {
+  flex: 1 1 auto;
+  min-height: 140px;
+  padding: 4px 18px 18px;
+  display: grid;
+  gap: 8px;
+  overflow-y: auto;
+}
+
+.pend-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: #ffffff;
+  border: 1px solid var(--ln);
+  border-radius: 12px;
+  padding: 10px 13px;
+}
+
+.pend-item-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.pend-item-info {
+  min-width: 0;
+}
+
+.pend-item-info b {
+  display: block;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.pend-item-info small {
+  display: block;
+  margin-top: 2px;
+}
